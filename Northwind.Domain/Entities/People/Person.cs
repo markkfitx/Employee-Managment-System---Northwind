@@ -1,11 +1,8 @@
 using Northwind.Domain;
+using Northwind.Domain.Types;
 namespace Northwind.People{
 
     public abstract class Person : Entity{
-        public Guid Id {get;}
-        public DateTime CreatedAtUtc {get;}
-        public abstract byte[] RowVersion {get;}
-
         public string FirstName { get; private set; }
         public string LastName { get; private set; }
         public string? PreferredName { get; private set; }
@@ -18,28 +15,28 @@ namespace Northwind.People{
         public string FullName => $"{PreferredName ?? FirstName} {LastName}";
         private const int _maxNameLength = 100;
 
-         protected Person(
-                string firstName,
-                string lastName,
-                DateOnly dateOfBirth,
-                EmailAddress workEmail,
-                Address homeAddress,
-                string? preferredName = null,
-                EmailAddress? personalEmail = null,
-                PhoneNumber? phone = null)
-            {
-            FirstName = validateName(firstName, nameof(firstName));
+        public Person(
+            string firstName,
+            string lastName,
+            DateOnly dateOfBirth,
+            EmailAddress workEmail,
+            Address homeAddress,
+            string? preferredName = null,
+            EmailAddress? personalEmail = null,
+            PhoneNumber? phone = null
+        ){
+            FirstName = ValidateName(firstName, nameof(firstName));
             LastName = ValidateName(lastName, nameof(lastName));
             DateOfBirth = dateOfBirth;
             WorkEmail = workEmail;
-            PersonalEmail = personalEmail is null ? null : ValidateName(preferredName, nameof(preferredName));
+            PersonalEmail = personalEmail is null ? null : personalEmail;
             HomeAddress = homeAddress;
             Phone = phone;
         }
 
-        private static ValidateName(string name, paramName){
+        private static string ValidateName(string name, string paramName){
             // check length
-            if(string.isNullOrWhiteSpace(name)){
+            if(string.IsNullOrWhiteSpace(name)){
                 throw new ArgumentException("Name is required", paramName);
             }
 
