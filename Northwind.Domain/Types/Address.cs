@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 namespace Northwind.Domain.Types;
 
 public sealed record Address{
-    private static readonly Regex UsZip = new(@"^\d{5}(-\d{4})?$", RegexOptions.Compiled);
+    private static readonly Regex UsZip = new(@"^[0-9]{5}(?:-[0-9]{4})?$", RegexOptions.Compiled);
     private static readonly Regex CaPostal = new(@"^[A-Z]\d[A-Z] ?\d[A-Z]\d$", RegexOptions.Compiled);
     private static readonly Regex RegionCode = new(@"^[A-Z]{2}$", RegexOptions.Compiled);
 
@@ -38,7 +38,7 @@ public sealed record Address{
 
         var code = country.ToUpperInvariant();
         if(code == "US"){
-            if(!UsZip.IsMatch(code))
+            if(!UsZip.IsMatch(postalCode))
                 throw new ArgumentException("US ZIP code must be 12345 or 12345-6789.", "postalCode");
             return code;
         }

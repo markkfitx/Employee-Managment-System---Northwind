@@ -6,7 +6,7 @@ public sealed record PhoneNumber{
     public string? Phone {get;}
 
     public PhoneNumber(string? phone){
-        Phone = !string.IsNullOrWhiteSpace(phone) ? null : ValidatePhoneNumber(phone);
+        Phone = string.IsNullOrWhiteSpace(phone) ? null : ValidatePhoneNumber(phone);
     }
 
     private string ValidatePhoneNumber(string value){

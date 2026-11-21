@@ -6,7 +6,7 @@ public sealed record EmailAddress{
     public string? Email {get;}
 
     public EmailAddress(string? email){
-        Email = !string.IsNullOrWhiteSpace(email) ? null : email;
+        Email = string.IsNullOrWhiteSpace(email) ? null : email;
         if(!EmailAddressFormat.IsMatch(Email))
             throw new ArgumentException("Email address provided is not in the required format.", nameof(email));
     }
