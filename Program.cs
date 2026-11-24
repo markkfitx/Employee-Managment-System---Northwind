@@ -32,7 +32,7 @@ try
         homeAddress: address,
         type: EmploymentType.FullTime,
         hireDate: new DateOnly(2024, 1, 8),
-        employeeCompensation: new TestSalary("CAD", new DateOnly(2024, 1, 8)),
+        employeeCompensation: new SalariedCompensation(80000.00m,"USD", new DateOnly(2024, 1, 8)),
         preferredName: "Janie",
         phoneNumber: phone);
 
@@ -50,7 +50,7 @@ try
     Console.WriteLine($"Type:          {employee.Type}");
     Console.WriteLine($"Status:        {employee.Status}");
     Console.WriteLine($"Hire date:     {employee.HireDate}");
-    Console.WriteLine($"Compensation:  {employee.EmployeeCompensation.Kind} ({employee.EmployeeCompensation.Currency})");
+    //Console.WriteLine($"Compensation:  {employee.EmployeeCompensation.Kind} ({employee.EmployeeCompensation.Currency})");
     Console.WriteLine($"Created at:    {employee.CreatedAtUtc}");
     foreach (var contact in employee.EmergencyContacts)
         Console.WriteLine($"Emergency:     {contact.FirstName} {contact.LastName} ({contact.Relation}), phone: {contact.Phone?.Phone ?? "(null)"}");
@@ -58,17 +58,4 @@ try
 catch (Exception ex)
 {
     Console.WriteLine($"  FAILED: {ex.GetType().Name}: {ex.Message}");
-}
-
-// Compensation is abstract and there is no real subclass yet, so this
-// minimal stand-in exists only so the test can construct an Employee.
-sealed class TestSalary : Compensation
-{
-    public TestSalary(string currency, DateOnly effectiveFrom) : base(currency, effectiveFrom) { }
-
-    public override string Kind => "Salary (test)";
-
-    public override Money CalculateGrossPay(PayPeriod period, IReadOnlyList<TimeEntry> approvedEntries) => new Money();
-
-    public override Money AnnualEquivalent() => new Money();
 }
