@@ -1,19 +1,34 @@
-﻿using Northwind.Domain.Types;
+﻿using Microsoft.Extensions.Configuration;
+using Northwind.Application.Payroll;
+using Northwind.Domain.Types;
 
 // Build each piece of the employee one at a time so that if one of them
 // throws, the output shows exactly which step failed.
 
 try
 {
-    Console.WriteLine("Creating work email...");
+    // ---- Load company payroll settings from appsettings.json ----
+    Console.WriteLine("Loading payroll settings...");
+    var configuration = new ConfigurationBuilder()
+        .SetBasePath(AppContext.BaseDirectory)
+        .AddJsonFile("appsettings.json", optional: false)
+        .Build();
+
+    var payrollSettings = configuration.GetSection("Payroll").Get<PayrollSettings>()
+        ?? throw new InvalidOperationException("appsettings.json has no 'Payroll' section.");
+
+    var compensationFactory = new CompensationFactory(payrollSettings);
+    //Console.WriteLine($"  Default pay cycle: {payrollSettings.DefaultPayCycle}, overtime rule: {compensationFactory.DefaultOvertimePolicy().Description}");
+
+    //Console.WriteLine("Creating work email...");
     var workEmail = new EmailAddress("jane.doe@northwind.com");
-    Console.WriteLine($"  Work email: {workEmail}");
+    //Console.WriteLine($"  Work email: {workEmail}");
 
-    Console.WriteLine("Creating phone number...");
+    //Console.WriteLine("Creating phone number...");
     var phone = new PhoneNumber("5195550142");
-    Console.WriteLine($"  Phone: {phone.Phone ?? "(null)"}");
+    //Console.WriteLine($"  Phone: {phone.Phone ?? "(null)"}");
 
-    Console.WriteLine("Creating address...");
+    //Console.WriteLine("Creating address...");
     var address = new Address(
         line1: "123 King Street West",
         line2: "Suite 400",
@@ -21,9 +36,9 @@ try
         region: "NJ",
         postalCode: "08052",
         country: "US");
-    Console.WriteLine($"  Address: {address}");
+    //Console.WriteLine($"  Address: {address}");
 
-    Console.WriteLine("Creating employee...");
+    //Console.WriteLine("Creating employee...");
     var employee = new Employee(
         firstName: "Jane",
         lastName: "Doe",
@@ -32,11 +47,12 @@ try
         homeAddress: address,
         type: EmploymentType.FullTime,
         hireDate: new DateOnly(2024, 1, 8),
-        employeeCompensation: new SalariedCompensation(80000.00m,"USD", new DateOnly(2024, 1, 8)),
+        // No pay cycle given, so the factory uses the default from appsettings.json.
+        employeeCompensation: compensationFactory.Salaried(80000.00m, "USD", new DateOnly(2024, 1, 8)),
         preferredName: "Janie",
         phoneNumber: phone);
 
-    Console.WriteLine("Adding emergency contact...");
+    //Console.WriteLine("Adding emergency contact...");
     employee.AddEmergencyContact("John", "Doe", Relationship.Spouse, "5195550199");
 
     Console.WriteLine();
@@ -50,10 +66,47 @@ try
     Console.WriteLine($"Type:          {employee.Type}");
     Console.WriteLine($"Status:        {employee.Status}");
     Console.WriteLine($"Hire date:     {employee.HireDate}");
-    //Console.WriteLine($"Compensation:  {employee.EmployeeCompensation.Kind} ({employee.EmployeeCompensation.Currency})");
+    // Works for any compensation type: Describe() and AnnualEquivalent() exist on the base class.
+    Console.WriteLine($"Compensation:  {employee.EmployeeCompensation.Describe()}");
+    Console.WriteLine($"Annual equiv.: {employee.EmployeeCompensation.AnnualEquivalent()}");
     Console.WriteLine($"Created at:    {employee.CreatedAtUtc}");
     foreach (var contact in employee.EmergencyContacts)
         Console.WriteLine($"Emergency:     {contact.FirstName} {contact.LastName} ({contact.Relation}), phone: {contact.Phone?.Phone ?? "(null)"}");
+
+    // ---- Gross pay for one sample week, for each kind of compensation ----
+    // Mon-Thu 10h each = 40 approved hours, plus a 6h Friday entry that is still Pending
+    // (so it is not paid). 40h is not over the weekly limit, but every day is over 8h,
+    // so the two overtime rules give different answers.
+    var weekStart = new DateOnly(2026, 11, 16); // a Monday
+    var timeEntries = new List<TimeEntry>
+    {
+        new(employee.EmpNo, weekStart,             10, TimeEntry.Status.Approved, null, null),
+        new(employee.EmpNo, weekStart.AddDays(1),  10, TimeEntry.Status.Approved, null, null),
+        new(employee.EmpNo, weekStart.AddDays(2),  10, TimeEntry.Status.Approved, null, null),
+        new(employee.EmpNo, weekStart.AddDays(3),  10, TimeEntry.Status.Approved, null, null),
+        new(employee.EmpNo, weekStart.AddDays(4),   6, TimeEntry.Status.Pending,  null, null),
+    };
+
+    var californiaRule = new DailyAndWeeklyOvertimePolicy(dailyThreshold: 8, weeklyThreshold: 40);
+
+    // A list of the base type can hold every subclass.
+    /*
+    var compensations = new List<Compensation>
+    {
+        employee.EmployeeCompensation,
+        compensationFactory.Hourly(25m, "CAD", weekStart, standardHoursPerWeek: 37.5m),
+        compensationFactory.Contract(60m, "USD", weekStart, contractEnd: weekStart.AddMonths(6), expectedHoursPerWeek: 40),
+        compensationFactory.Contract(60m, "USD", weekStart, contractEnd: weekStart.AddMonths(6), expectedHoursPerWeek: 40, overtimePolicy: californiaRule),
+    };
+
+    Console.WriteLine();
+    Console.WriteLine("=== Gross pay for 40 approved hours (Mon-Thu 10h each) ===");
+    foreach (var compensation in compensations)
+    {
+        // Same two calls for every type. No "if (compensation is ...)" needed.
+        Console.WriteLine(compensation.Describe());
+        Console.WriteLine($"  Gross pay: {compensation.CalculateGrossPay(timeEntries)}");
+    }*/
 }
 catch (Exception ex)
 {

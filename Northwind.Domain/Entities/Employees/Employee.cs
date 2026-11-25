@@ -3,7 +3,6 @@ using Northwind.Domain.Types;
 
 
 public class Employee : Person{
-    
     public EmployeeNumber EmpNo {get; private set;}
     public Guid PositionId {get;  private set;}
 
