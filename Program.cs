@@ -48,7 +48,7 @@ try
         type: EmploymentType.FullTime,
         hireDate: new DateOnly(2024, 1, 8),
         // No pay cycle given, so the factory uses the default from appsettings.json.
-        employeeCompensation: compensationFactory.Salaried(80000.00m, "USD", new DateOnly(2024, 1, 8)),
+        employeeCompensation: compensationFactory.Salaried(80000.00m, "USD", new DateOnly(2024, 1, 8),PayCycle.Weekly),
         preferredName: "Janie",
         phoneNumber: phone);
 
@@ -87,10 +87,10 @@ try
         new(employee.EmpNo, weekStart.AddDays(4),   6, TimeEntry.Status.Pending,  null, null),
     };
 
-    var californiaRule = new DailyAndWeeklyOvertimePolicy(dailyThreshold: 8, weeklyThreshold: 40);
+    /*var californiaRule = new DailyAndWeeklyOvertimePolicy(dailyThreshold: 8, weeklyThreshold: 40);
 
     // A list of the base type can hold every subclass.
-    /*
+    
     var compensations = new List<Compensation>
     {
         employee.EmployeeCompensation,
