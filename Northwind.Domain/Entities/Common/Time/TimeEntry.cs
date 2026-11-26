@@ -1,15 +1,6 @@
 using Northwind.Domain.Types;
 
 public sealed record TimeEntry{
-    public enum Status{
-        Open,
-        Pending,
-        Canceled,
-        Approved,
-        Declined,
-        Draft
-    }
-
     public EmployeeNumber EmpNo {get; private set;}
     public DateOnly WorkDate {get; private set;}
     public double Hours {get; private set;}

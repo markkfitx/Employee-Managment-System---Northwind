@@ -10,6 +10,7 @@ public class Employee : Person{
     public EmploymentType Type {get;  private set;}
     public DateOnly HireDate {get;  private set;}
     public Compensation EmployeeCompensation {get; private set;}
+    public List<LeaveBalance> EmployeeLeaveBalances {get; private set;}
     public List<EmergencyContact> EmergencyContacts {get; private set;} = [];
     public bool IsDeleted {get; private set;}
     public DateOnly? TermDate {get; private set;}
@@ -24,6 +25,7 @@ public class Employee : Person{
         EmploymentType type,
         DateOnly hireDate,
         Compensation employeeCompensation,
+        List<LeaveBalance> employeeLeaveBalances,
         string? preferredName = null,
         EmailAddress? personalEmail = null,
         PhoneNumber? phoneNumber = null
@@ -35,6 +37,7 @@ public class Employee : Person{
         Type = type;
         HireDate = hireDate;//DateOnly.FromDateTime(DateTime.Now);
         EmployeeCompensation = employeeCompensation;
+        EmployeeLeaveBalances = employeeLeaveBalances;
         IsDeleted = false;
     }
 

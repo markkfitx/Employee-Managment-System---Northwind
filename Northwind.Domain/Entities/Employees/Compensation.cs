@@ -36,7 +36,7 @@ public abstract class Compensation
 
     // Filters a list of time entries down to the approved ones.
     protected static List<TimeEntry> ApprovedOnly(IReadOnlyList<TimeEntry> timeEntries) =>
-        timeEntries.Where(entry => entry.Entrystatus == TimeEntry.Status.Approved).ToList();
+        timeEntries.Where(entry => entry.Entrystatus == Status.Approved).ToList();
 
     // Shared by hourly-style pay: regular hours x rate + overtime hours x rate x multiplier.
     // Which hours count as overtime is decided by the overtime policy, not here.

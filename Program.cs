@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Configuration;
+using Northwind.Application.Leave;
 using Northwind.Application.Payroll;
 using Northwind.Domain.Types;
 
@@ -18,6 +19,14 @@ try
         ?? throw new InvalidOperationException("appsettings.json has no 'Payroll' section.");
 
     var compensationFactory = new CompensationFactory(payrollSettings);
+
+    // ---- Load leave settings. Unknown leave type names in the JSON throw here. ----
+    var leaveSettings = configuration.GetSection("Leave").Get<LeaveSettings>()
+        ?? throw new InvalidOperationException("appsettings.json has no 'Leave' section.");
+
+    var leaveFactory = new LeaveEntryFactory(leaveSettings);
+    foreach (var policy in leaveSettings.LeavePolicies)
+        Console.WriteLine($"  Leave policy: {policy.Describe()}");
     //Console.WriteLine($"  Default pay cycle: {payrollSettings.DefaultPayCycle}, overtime rule: {compensationFactory.DefaultOvertimePolicy().Description}");
 
     //Console.WriteLine("Creating work email...");
@@ -49,6 +58,7 @@ try
         hireDate: new DateOnly(2024, 1, 8),
         // No pay cycle given, so the factory uses the default from appsettings.json.
         employeeCompensation: compensationFactory.Salaried(80000.00m, "USD", new DateOnly(2024, 1, 8),PayCycle.Weekly),
+        employeeLeaveBalances: leaveFactory.CreateLeaveBalances(true, new DateOnly(2024, 1, 8)),
         preferredName: "Janie",
         phoneNumber: phone);
 
@@ -80,12 +90,19 @@ try
     var weekStart = new DateOnly(2026, 11, 16); // a Monday
     var timeEntries = new List<TimeEntry>
     {
-        new(employee.EmpNo, weekStart,             10, TimeEntry.Status.Approved, null, null),
-        new(employee.EmpNo, weekStart.AddDays(1),  10, TimeEntry.Status.Approved, null, null),
-        new(employee.EmpNo, weekStart.AddDays(2),  10, TimeEntry.Status.Approved, null, null),
-        new(employee.EmpNo, weekStart.AddDays(3),  10, TimeEntry.Status.Approved, null, null),
-        new(employee.EmpNo, weekStart.AddDays(4),   6, TimeEntry.Status.Pending,  null, null),
+        new(employee.EmpNo, weekStart,             10, Status.Approved, null, null),
+        new(employee.EmpNo, weekStart.AddDays(1),  10, Status.Approved, null, null),
+        new(employee.EmpNo, weekStart.AddDays(2),  10, Status.Approved, null, null),
+        new(employee.EmpNo, weekStart.AddDays(3),  10, Status.Approved, null, null),
+        new(employee.EmpNo, weekStart.AddDays(4),   6, Status.Pending,  null, null),
     };
+    Console.WriteLine("=== Leave Balances===");
+    foreach(var balance in employee.EmployeeLeaveBalances)
+        Console.WriteLine($"  {balance.Describe()}");
+    // ---- Sample leave request (throws if Vacation has no policy in appsettings.json) ----
+    var vacation = leaveFactory.Request(employee.EmpNo, new DateTime(2026, 12, 21), new DateTime(2026, 12, 24), LeaveType.Vacation, "Holidays");
+    Console.WriteLine();
+    Console.WriteLine($"Leave request: {vacation.Type} {vacation.StartDate:d} - {vacation.EndDate:d}, status: {vacation.LeaveStatus}");
 
     /*var californiaRule = new DailyAndWeeklyOvertimePolicy(dailyThreshold: 8, weeklyThreshold: 40);
 
