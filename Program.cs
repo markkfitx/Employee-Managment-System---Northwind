@@ -25,8 +25,10 @@ try
         ?? throw new InvalidOperationException("appsettings.json has no 'Leave' section.");
 
     var leaveFactory = new LeaveEntryFactory(leaveSettings);
-    foreach (var policy in leaveSettings.LeavePolicies)
-        Console.WriteLine($"  Leave policy: {policy.Describe()}");
+    //foreach (var policy in leaveSettings.LeavePolicies)
+    //    Console.WriteLine($"  Leave policy: {policy.Describe()}");
+    var departmentList = configuration.GetSection("Departments").Get<List<string>>()
+        ?? throw new InvalidOperationException("appsettings.json has no 'Departments' section.");
     //Console.WriteLine($"  Default pay cycle: {payrollSettings.DefaultPayCycle}, overtime rule: {compensationFactory.DefaultOvertimePolicy().Description}");
 
     //Console.WriteLine("Creating work email...");
