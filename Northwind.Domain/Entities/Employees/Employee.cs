@@ -10,6 +10,8 @@ public class Employee : Person{
     public EmploymentType Type {get;  private set;}
     public DateOnly HireDate {get;  private set;}
     public Compensation EmployeeCompensation {get; private set;}
+    public string DepartmentCode { get; private set; }
+    public string JobCode { get; private set; }
     public List<LeaveBalance> EmployeeLeaveBalances {get; private set;}
     public List<EmergencyContact> EmergencyContacts {get; private set;} = [];
     public bool IsDeleted {get; private set;}
@@ -24,6 +26,8 @@ public class Employee : Person{
         Address homeAddress,
         EmploymentType type,
         DateOnly hireDate,
+        string departmentCode,
+        string jobCode,
         Compensation employeeCompensation,
         List<LeaveBalance> employeeLeaveBalances,
         string? preferredName = null,
@@ -38,6 +42,8 @@ public class Employee : Person{
         HireDate = hireDate;//DateOnly.FromDateTime(DateTime.Now);
         EmployeeCompensation = employeeCompensation;
         EmployeeLeaveBalances = employeeLeaveBalances;
+        DepartmentCode = departmentCode ?? throw new ArgumentNullException(nameof(departmentCode), "Department code cannot be null.");
+        JobCode = jobCode ?? throw new ArgumentNullException(nameof(jobCode), "Job code cannot be null.");
         IsDeleted = false;
     }
 

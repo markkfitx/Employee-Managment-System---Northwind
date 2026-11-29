@@ -1,5 +1,7 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Northwind.Application.Leave;
+using Northwind.Application.Catalogs;
+using Northwind.Application.Employees;
 using Northwind.Application.Payroll;
 using Northwind.Domain.Types;
 
@@ -27,9 +29,16 @@ try
     var leaveFactory = new LeaveEntryFactory(leaveSettings);
     //foreach (var policy in leaveSettings.LeavePolicies)
     //    Console.WriteLine($"  Leave policy: {policy.Describe()}");
-    var departmentList = configuration.GetSection("Departments").Get<List<string>>()
+    var departmentSettings = configuration.GetSection("Departments").Get<List<DepartmentSetting>>()
         ?? throw new InvalidOperationException("appsettings.json has no 'Departments' section.");
     //Console.WriteLine($"  Default pay cycle: {payrollSettings.DefaultPayCycle}, overtime rule: {compensationFactory.DefaultOvertimePolicy().Description}");
+
+    var departmentCatalog = new DepartmentCatalog(departmentSettings);
+
+    var jobCodeSettings = configuration.GetSection("JobCodes").Get<List<JobCodeSetting>>()
+        ?? throw new InvalidOperationException("appsettings.json has no 'JobCodes' section.");
+    var jobCodeCatalog = new JobCodeCatalog(jobCodeSettings, departmentCatalog);
+    var employeeFactory = new EmployeeFactory(departmentCatalog, jobCodeCatalog);
 
     //Console.WriteLine("Creating work email...");
     var workEmail = new EmailAddress("jane.doe@northwind.com");
@@ -50,7 +59,8 @@ try
     //Console.WriteLine($"  Address: {address}");
 
     //Console.WriteLine("Creating employee...");
-    var employee = new Employee(
+    // Hire() checks the department and job code against the catalogs before creating the employee.
+    var employee = employeeFactory.Hire(
         firstName: "Jane",
         lastName: "Doe",
         dateOfBirth: new DateOnly(1990, 4, 15),
@@ -58,9 +68,11 @@ try
         homeAddress: address,
         type: EmploymentType.FullTime,
         hireDate: new DateOnly(2024, 1, 8),
+        departmentCode: "ENG",
+        jobCode: "SWE1",
         // No pay cycle given, so the factory uses the default from appsettings.json.
-        employeeCompensation: compensationFactory.Salaried(80000.00m, "USD", new DateOnly(2024, 1, 8),PayCycle.Weekly),
-        employeeLeaveBalances: leaveFactory.CreateLeaveBalances(true, new DateOnly(2024, 1, 8)),
+        compensation: compensationFactory.Salaried(80000.00m, "USD", new DateOnly(2024, 1, 8),PayCycle.Weekly),
+        leaveBalances: leaveFactory.CreateLeaveBalances(true, new DateOnly(2024, 1, 8)),
         preferredName: "Janie",
         phoneNumber: phone);
 
@@ -78,6 +90,8 @@ try
     Console.WriteLine($"Type:          {employee.Type}");
     Console.WriteLine($"Status:        {employee.Status}");
     Console.WriteLine($"Hire date:     {employee.HireDate}");
+    Console.WriteLine($"Department:    {employeeFactory.DepartmentOf(employee).Name} ({employee.DepartmentCode})");
+    Console.WriteLine($"Job:           {employeeFactory.JobCodeOf(employee).Description} ({employee.JobCode})");
     // Works for any compensation type: Describe() and AnnualEquivalent() exist on the base class.
     Console.WriteLine($"Compensation:  {employee.EmployeeCompensation.Describe()}");
     Console.WriteLine($"Annual equiv.: {employee.EmployeeCompensation.AnnualEquivalent()}");
