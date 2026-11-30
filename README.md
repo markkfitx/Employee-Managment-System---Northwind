@@ -283,9 +283,10 @@ appsettings.json   Company settings
   Monthly counts would need the actual pay dates.
 
 **Known issues**
-- US ZIP codes are now stored correctly. Canadian postal codes still aren't:
-  `NormalizePostalCode` checks and stores the country code (`"CA"`) instead of
-  the postal code, so every Canadian address is rejected.
+- Lowercase Canadian postal codes (for example `"m5h1a1"`) are rejected. The
+  input is converted to uppercase only after the `CaPostal` check, which
+  accepts uppercase letters only. Uppercase codes, with or without the space,
+  work and are stored as `A1A 1A1`.
 - `CalculateAccrued` (used for `AnnualGrant`) throws if the hire date is in
   the future, so leave balances can't be created for a `Pending` hire.
   `AccruedThisYear` returns 0 in that case.

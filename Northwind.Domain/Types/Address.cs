@@ -41,11 +41,11 @@ public sealed record Address{
                 throw new ArgumentException("US ZIP code must be 12345 or 12345-6789.", "postalCode");
             return postalCode;
         }else{
-            if (!CaPostal.IsMatch(code))
+            if (!CaPostal.IsMatch(postalCode))
                 throw new ArgumentException("Canadian postal code must look like A1A 1A1.", "postalCode");
 
             // Store one consistent form so "m5h1a1" and "M5H 1A1" end up equal.
-            var compact = postalCode.Replace(" ", "");
+            var compact = postalCode.Trim().ToUpperInvariant().Replace(" ", "");
             return $"{compact[..3]} {compact[3..]}";
         }
 
