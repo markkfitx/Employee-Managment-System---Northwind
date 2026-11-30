@@ -38,7 +38,9 @@ try
     var jobCodeSettings = configuration.GetSection("JobCodes").Get<List<JobCodeSetting>>()
         ?? throw new InvalidOperationException("appsettings.json has no 'JobCodes' section.");
     var jobCodeCatalog = new JobCodeCatalog(jobCodeSettings, departmentCatalog);
-    var employeeFactory = new EmployeeFactory(departmentCatalog, jobCodeCatalog);
+    // In-memory numbering restarts each run; pass the highest number already used to continue from it.
+    var employeeNumbers = new SequentialEmployeeNumberGenerator(lastIssued: 0);
+    var employeeFactory = new EmployeeFactory(departmentCatalog, jobCodeCatalog, employeeNumbers);
 
     //Console.WriteLine("Creating work email...");
     var workEmail = new EmailAddress("jane.doe@northwind.com");
@@ -60,6 +62,9 @@ try
 
     //Console.WriteLine("Creating employee...");
     // Hire() checks the department and job code against the catalogs before creating the employee.
+    // Compensation is created first because the leave balances need its pay cycle.
+    var compensation = compensationFactory.Salaried(80000.00m, "USD", new DateOnly(2024, 1, 8), PayCycle.Weekly);
+
     var employee = employeeFactory.Hire(
         firstName: "Jane",
         lastName: "Doe",
@@ -70,9 +75,8 @@ try
         hireDate: new DateOnly(2024, 1, 8),
         departmentCode: "ENG",
         jobCode: "SWE1",
-        // No pay cycle given, so the factory uses the default from appsettings.json.
-        compensation: compensationFactory.Salaried(80000.00m, "USD", new DateOnly(2024, 1, 8),PayCycle.Weekly),
-        leaveBalances: leaveFactory.CreateLeaveBalances(true, new DateOnly(2024, 1, 8)),
+        compensation: compensation,
+        leaveBalances: leaveFactory.CreateLeaveBalances(false, new DateOnly(2024, 1, 8), compensation.PayFrequency),
         preferredName: "Janie",
         phoneNumber: phone);
 
@@ -81,6 +85,7 @@ try
 
     Console.WriteLine();
     Console.WriteLine("=== Employee created ===");
+    Console.WriteLine($"Employee no.:  {employee.EmpNo}");
     Console.WriteLine($"Id:            {employee.Id}");
     Console.WriteLine($"Full name:     {employee.FullName}");
     Console.WriteLine($"Date of birth: {employee.DateOfBirth}");

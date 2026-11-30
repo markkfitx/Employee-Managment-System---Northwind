@@ -11,11 +11,13 @@ public sealed class EmployeeFactory
 {
     private readonly DepartmentCatalog _departments;
     private readonly JobCodeCatalog _jobCodes;
+    private readonly IEmployeeNumberGenerator _employeeNumbers;
 
-    public EmployeeFactory(DepartmentCatalog departments, JobCodeCatalog jobCodes)
+    public EmployeeFactory(DepartmentCatalog departments, JobCodeCatalog jobCodes, IEmployeeNumberGenerator employeeNumbers)
     {
         _departments = departments ?? throw new ArgumentNullException(nameof(departments));
         _jobCodes = jobCodes ?? throw new ArgumentNullException(nameof(jobCodes));
+        _employeeNumbers = employeeNumbers ?? throw new ArgumentNullException(nameof(employeeNumbers));
     }
 
     public Employee Hire(
@@ -38,8 +40,16 @@ public sealed class EmployeeFactory
         var job = _jobCodes.Get(jobCode);                    // throws if the job code doesn't exist
         EnsureJobAllowedInDepartment(job, department);
 
+        // Issue the number last, after every check has passed, so a failed hire doesn't use one up.
         return new Employee(
-            firstName, lastName, dateOfBirth, workEmail, homeAddress, type, hireDate,
+            employeeNumber: _employeeNumbers.Next(),
+            firstName: firstName,
+            lastName: lastName,
+            dateOfBirth: dateOfBirth,
+            workEmail: workEmail,
+            homeAddress: homeAddress,
+            type: type,
+            hireDate: hireDate,
             departmentCode: department.Code,   // the catalog's spelling, e.g. "eng" becomes "ENG"
             jobCode: job.Code,
             employeeCompensation: compensation,

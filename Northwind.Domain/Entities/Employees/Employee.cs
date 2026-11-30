@@ -3,7 +3,8 @@ using Northwind.Domain.Types;
 
 
 public class Employee : Person{
-    public EmployeeNumber EmpNo {get; private set;}
+    // Get-only (no setter at all), so it can only be set in the constructor and never changes.
+    public EmployeeNumber EmpNo { get; }
     public Guid PositionId {get;  private set;}
 
     public EmployeeStatus Status {get; private set;}    
@@ -19,6 +20,7 @@ public class Employee : Person{
     public string? TermReason {get; private set;}
 
     public Employee(
+        EmployeeNumber employeeNumber,
         string firstName,
         string lastName,
         DateOnly dateOfBirth,
@@ -35,20 +37,28 @@ public class Employee : Person{
         PhoneNumber? phoneNumber = null
         ):base(firstName, lastName, dateOfBirth, workEmail, homeAddress, preferredName, personalEmail, phoneNumber)
     {
-        EmpNo = new EmployeeNumber();
+        // The number is issued by IEmployeeNumberGenerator (via EmployeeFactory), which knows
+        // which numbers are taken. Employee can't guarantee uniqueness on its own.
+        ArgumentNullException.ThrowIfNull(employeeNumber);
+        ArgumentNullException.ThrowIfNull(employeeCompensation);
+        ArgumentNullException.ThrowIfNull(employeeLeaveBalances);
+        ArgumentException.ThrowIfNullOrWhiteSpace(departmentCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobCode);
+        if (!Enum.IsDefined(type))
+            throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown employment type.");
+        if (hireDate == default)
+            throw new ArgumentException("Hire date is required.", nameof(hireDate));
+
+        EmpNo = employeeNumber;
         PositionId = Guid.NewGuid();
-        Status = hireDate <= DateOnly.FromDateTime(DateTime.Now) ? EmployeeStatus.Active : EmployeeStatus.Pending;
+        Status = hireDate <= DateOnly.FromDateTime(DateTime.UtcNow) ? EmployeeStatus.Active : EmployeeStatus.Pending;
         Type = type;
-        HireDate = hireDate;//DateOnly.FromDateTime(DateTime.Now);
+        HireDate = hireDate;//DateOnly.FromDateTime(DateTime.UtcNow);
         EmployeeCompensation = employeeCompensation;
         EmployeeLeaveBalances = employeeLeaveBalances;
-        DepartmentCode = departmentCode ?? throw new ArgumentNullException(nameof(departmentCode), "Department code cannot be null.");
-        JobCode = jobCode ?? throw new ArgumentNullException(nameof(jobCode), "Job code cannot be null.");
+        DepartmentCode = departmentCode.Trim();
+        JobCode = jobCode.Trim();
         IsDeleted = false;
-    }
-
-    private static int GenerateNewEmployeeID(){
-        return Random.Shared.Next(1,10000);
     }
 
     public void AddEmergencyContact(string firstName, string lastName, Relationship relation, string? phone){

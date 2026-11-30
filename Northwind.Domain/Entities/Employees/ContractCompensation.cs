@@ -34,8 +34,12 @@ public class ContractCompensation : Compensation{
 
     // Regular hours x rate + overtime hours x rate x multiplier,
     // with the overtime policy deciding which hours are which.
-    public override Money CalculateGrossPay(IReadOnlyList<TimeEntry> timeEntries) =>
-        CalculateHourlyPay(timeEntries, HourlyRate, OvertimePolicy, OvertimeMultiplier);
+    public override Money CalculateGrossPay(IReadOnlyList<TimeEntry> timeEntries){
+        if(ContractEnd > DateOnly.FromDateTime(DateTime.UtcNow))
+            return CalculateHourlyPay(timeEntries, HourlyRate, OvertimePolicy, OvertimeMultiplier);
+        else
+            throw new InvalidOperationException("Contract has ended.");
+    }
 
     // Rate x expected hours x 52 weeks: what the contract would be worth over a full year.
     public override Money AnnualEquivalent() =>

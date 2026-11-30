@@ -18,14 +18,13 @@ public sealed record Address{
         Line2 = string.IsNullOrWhiteSpace(line2) ? null : Required(line2, nameof(line2), 200);
         City = Required(city, nameof(city), 200);
 
-        Country = Required(country, nameof(country), 200);
-        if (Country is not ("US" or "CA"))
-            throw new ArgumentException("Country must be US or CA.", nameof(country));
-
         Region = Required(region, nameof(region), 2).ToUpperInvariant();
         if (!RegionCode.IsMatch(Region))
             throw new ArgumentException("Region must be a 2-letter state of providence code.", nameof(region));
 
+        Country = Required(country, nameof(country), 200);
+        if (Country is not ("US" or "CA"))
+            throw new ArgumentException("Country must be US or CA.", nameof(country));
         PostalCode = NormalizePostalCode(Required(postalCode, nameof(postalCode), 10), Country);
     }
 
@@ -40,15 +39,15 @@ public sealed record Address{
         if(code == "US"){
             if(!UsZip.IsMatch(postalCode))
                 throw new ArgumentException("US ZIP code must be 12345 or 12345-6789.", "postalCode");
-            return code;
+            return postalCode;
+        }else{
+            if (!CaPostal.IsMatch(code))
+                throw new ArgumentException("Canadian postal code must look like A1A 1A1.", "postalCode");
+
+            // Store one consistent form so "m5h1a1" and "M5H 1A1" end up equal.
+            var compact = postalCode.Replace(" ", "");
+            return $"{compact[..3]} {compact[3..]}";
         }
-
-        if (!CaPostal.IsMatch(code))
-            throw new ArgumentException("Canadian postal code must look like A1A 1A1.", "postalCode");
-
-        // Store one consistent form so "m5h1a1" and "M5H 1A1" end up equal.
-        var compact = code.Replace(" ", "");
-        return $"{compact[..3]} {compact[3..]}";
 
     }
 

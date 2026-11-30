@@ -86,7 +86,8 @@ public sealed record LeavePolicy
 
         var accrued = Method switch
         {
-            AccrualMethod.PerPayPeriod => throw new InvalidOperationException("Per-pay-period accrual is calculated elsewhere."),
+            AccrualMethod.PerPayPeriod => throw new InvalidOperationException(
+                $"{Type} is accrued per pay period; use AccruedThisYear(hireDate, asOfDate, payCycle)."),
             AccrualMethod.AnnualGrant => yearsWorked * HoursPerYear,
             _ => throw new InvalidOperationException($"Unknown accrual method: {Method}.")
         };
@@ -96,6 +97,37 @@ public sealed record LeavePolicy
 
         return accrued;
     }
+
+    // Starting balance for per-pay-period leave: the hours earned in the pay periods
+    // already completed this leave year. After this, each payroll run adds
+    // HoursPerPayPeriod(payCycle) through LeaveBalance.Accrue.
+    //
+    // The leave year is the calendar year. Someone hired mid-year starts accruing on
+    // their hire date. Hours from earlier years are not included: carrying them over is
+    // a year-end job (see CarryoverFrom).
+    //
+    // Pay periods are counted as days elapsed x periods per year / 365, rounded down.
+    // That is accurate enough for Weekly and BiWeekly; exact SemiMonthly or Monthly
+    // counts would need the real pay dates.
+    public decimal AccruedThisYear(DateOnly hireDate, DateOnly asOfDate, PayCycle payCycle)
+    {
+        // Throws if the policy is not PerPayPeriod.
+        var hoursPerPeriod = HoursPerPayPeriod(payCycle);
+
+        // Not started yet, so nothing earned.
+        if (hireDate > asOfDate)
+            return 0;
+
+        var yearStart = new DateOnly(asOfDate.Year, 1, 1);
+        var from = hireDate > yearStart ? hireDate : yearStart;
+
+        var daysElapsed = asOfDate.DayNumber - from.DayNumber;
+        var periodsCompleted = daysElapsed * (int)payCycle / 365;   // integer division: whole periods only
+
+        var accrued = periodsCompleted * hoursPerPeriod;
+        return Cap is null ? accrued : Math.Min(accrued, Cap.Value);
+    }
+
 
     public string Describe() => Method switch
     {

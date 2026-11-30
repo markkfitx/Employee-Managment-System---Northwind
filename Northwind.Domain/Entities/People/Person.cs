@@ -27,6 +27,7 @@ namespace Northwind.People{
         ){
             FirstName = ValidateName(firstName, nameof(firstName));
             LastName = ValidateName(lastName, nameof(lastName));
+            PreferredName = preferredName is null ? null : ValidateName(preferredName, nameof(preferredName));
             DateOfBirth = dateOfBirth;
             WorkEmail = workEmail;
             PersonalEmail = personalEmail is null ? null : personalEmail;

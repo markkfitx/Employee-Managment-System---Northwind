@@ -34,26 +34,34 @@ public sealed class LeaveEntryFactory
         return new LeaveEntry(employeeNumber, startDate, endDate, type, reason, halfDayStart, halfDayEnd);
     }
 
-    public List<LeaveBalance> CreateLeaveBalances(bool frontload, DateOnly hireDate)
+    // Builds a new employee's starting balances, one per leave type that tracks a balance.
+    // Unlimited leave types are skipped, since they have nothing to track.
+    //
+    // frontload: true  -> every policy starts with its full yearly hours (limited by Cap).
+    // frontload: false -> each policy uses its own method:
+    //   PerPayPeriod: hours for the pay periods already completed this year (uses payCycle).
+    //   AnnualGrant:  HoursPerYear for each full year worked.
+    public List<LeaveBalance> CreateLeaveBalances(bool frontload, DateOnly hireDate, PayCycle payCycle)
     {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var balances = new List<LeaveBalance>();
-        foreach(var leaveType in _settings.LeaveTypes)
+
+        foreach (var leaveType in _settings.LeaveTypes)
         {
-            decimal accrued = 0m;
             var policy = GetLeavePolicy(leaveType);
-            if (frontload)
-            {
-                
-                accrued = policy.FronLoadAccrued(hireDate, DateOnly.FromDateTime(DateTime.Now));
-                balances.Add(new LeaveBalance(leaveType, accrued, 0m, 0m));
+            if (!policy.TracksBalance)
                 continue;
-            }
-            else
-            {
-                // accreued, used, and pending are all zero at hire date; accruals will be added later
-                accrued = policy.CalculateAccrued(hireDate, DateOnly.FromDateTime(DateTime.Now));
-                balances.Add(new LeaveBalance(leaveType, accrued, 0m, 0m)); 
-            }
+
+            decimal accrued = frontload
+                ? policy.FronLoadAccrued(hireDate, today)
+                : policy.Method switch
+                {
+                    AccrualMethod.PerPayPeriod => policy.AccruedThisYear(hireDate, today, payCycle),
+                    _ => policy.CalculateAccrued(hireDate, today)
+                };
+
+            // Used and Pending start at zero; payroll runs add to Accrued later.
+            balances.Add(new LeaveBalance(leaveType, accrued, 0m, 0m));
         }
 
         return balances;

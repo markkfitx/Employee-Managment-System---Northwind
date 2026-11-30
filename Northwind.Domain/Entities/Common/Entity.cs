@@ -8,7 +8,7 @@ public abstract class Entity{
 
     public Entity(){
         Id = Guid.NewGuid();
-        CreatedAtUtc = DateTime.Now;
+        CreatedAtUtc = DateTime.UtcNow;
     }
 
     public DateTime ReturnCreatedDatTimeUTC(){

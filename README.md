@@ -26,16 +26,22 @@ and prints their details, leave balances and a sample leave request:
 
 ```
 === Employee created ===
-Full name:     Jane Doe
+Employee no.:  E000001
+Full name:     Janie Doe
 Department:    Engineering (ENG)
 Job:           Software Engineer I (SWE1)
 Compensation:  Salaried: 80,000.00 USD/yr, paid Weekly
+...
 === Leave Balances===
-  Vacation: 120 hours available (Accrued: 120, Used: 0, Pending: 0)
+  Vacation: 108.4619 hours available (Accrued: 108.4619, Used: 0, Pending: 0)
   Sick: 40 hours available (Accrued: 40, Used: 0, Pending: 0)
-  ...
+  Personal: 16 hours available (Accrued: 16, Used: 0, Pending: 0)
 Leave request: Vacation 12/21/2026 - 12/24/2026, status: Pending
 ```
+
+The leave balances depend on the hire date, today's date and whether
+`CreateLeaveBalances` is called with front-loading on or off (see
+[Leave](#leave-time-off)).
 
 If `appsettings.json` contains an invalid value, the program stops at startup
 with a message naming the setting, for example
@@ -82,7 +88,19 @@ The code is split into two layers. Each is a folder inside a single project.
 ### Employees
 - `Employee` inherits from `Person` (name, date of birth, work and personal
   email, phone, home address), which inherits from `Entity` (Id, created and
-  updated timestamps).
+  updated timestamps, stored in UTC).
+- **Employee numbers** (`EmployeeNumber`) look like `E000123`. The value is a
+  number from 1 to 999,999, set once and never changed. `EmployeeNumber.Parse`
+  accepts `"E000123"`, `"e123"` or `"123"`. Two numbers with the same value are
+  equal, so they work as dictionary keys.
+- Numbers are issued by `IEmployeeNumberGenerator`, which is the only thing that
+  knows which numbers are taken. `SequentialEmployeeNumberGenerator` hands out
+  1, 2, 3, ... in memory and is thread-safe, but restarts every run. Pass
+  `lastIssued` to continue from an existing number.
+- The `Employee` constructor rejects a missing employee number, compensation or
+  leave balance list, a blank department or job code, an undefined employment
+  type, and an unset hire date. `Person` rejects blank or over-long first, last
+  and preferred names.
 - Employment type (`FullTime`, `PartTime`, `Contractor`, `Intern`) and status
   (`Pending`, `Active`, `OnLeave`, `Suspended`, `Terminated`). Status starts as
   `Active` or `Pending` depending on the hire date.
@@ -93,6 +111,9 @@ The code is split into two layers. Each is a folder inside a single project.
   - the department exists,
   - the job code exists,
   - the job code is allowed in that department.
+
+  The employee number is issued only after all three checks pass, so a failed
+  hire doesn't use one up.
 
 ### Departments and job codes
 - `DepartmentCatalog` and `JobCodeCatalog` load from `appsettings.json` into
@@ -114,6 +135,7 @@ The code is split into two layers. Each is a folder inside a single project.
   | `ContractCompensation` | Same as hourly, with a contract end date | Rate × expected weekly hours × 52 |
 
 - `CalculateGrossPay(timeEntries)` pays **approved** time entries only.
+  `ContractCompensation` throws if the contract end date has passed.
 - Overtime rules are separate classes implementing `IOvertimePolicy`, so new
   rules don't require changes to the pay classes:
   - `WeeklyOvertimePolicy`: hours over a weekly threshold, for example 40.
@@ -151,8 +173,23 @@ The code is split into two layers. Each is a folder inside a single project.
   - `Adjust`: manual HR correction.
 - **`LeaveEntryFactory`**:
   - `Request(...)` creates a `LeaveEntry` for an enabled leave type.
-  - `CreateLeaveBalances(frontload, hireDate)` builds a new employee's
-    starting balances from the policies.
+  - `CreateLeaveBalances(frontload, hireDate, payCycle)` builds a new
+    employee's starting balances from the policies. Pass the pay cycle from the
+    employee's compensation (`compensation.PayFrequency`).
+    - `frontload: true` gives each policy its full `HoursPerYear` straight
+      away, whatever the method.
+    - `frontload: false` uses each policy's own method:
+      - `PerPayPeriod` calls `LeavePolicy.AccruedThisYear`: the pay periods
+        completed so far this calendar year (or since the hire date, if later)
+        × `HoursPerPayPeriod(payCycle)`. For example, 120 h/year paid weekly,
+        as of late November, gives 47 periods × 2.3077 h ≈ 108.5 hours.
+      - `AnnualGrant` calls `CalculateAccrued`: `HoursPerYear` for each full
+        year worked.
+    - All balances are limited by `Cap`. `Unlimited` types are skipped, since
+      they have no balance to track.
+  - After the starting balance, per-pay-period leave is meant to grow by
+    `HoursPerPayPeriod(payCycle)` on each payroll run, through
+    `LeaveBalance.Accrue`.
 - **`LeaveEntry`** records the dates, half-day start and end, reason, and a
   status that starts as `Pending`, with approve and decline methods.
 
@@ -207,7 +244,7 @@ The code is split into two layers. Each is a folder inside a single project.
 ```
 Northwind.Application/
   Catalogs/        DepartmentCatalog, JobCodeCatalog (+ their settings classes)
-  Employees/       EmployeeFactory
+  Employees/       EmployeeFactory, EmployeeNumberGenerator
   Leave/           LeaveSettings, LeaveEntryFactory
   Payroll/         PayrollSettings, CompensationFactory
 Northwind.Domain/
@@ -218,7 +255,7 @@ Northwind.Domain/
     People/        Person
     Department.cs, Building.cs
   Types/           Value types and enums: Address, EmailAddress, PhoneNumber,
-                   EmergencyContact, JobCode, LeavePolicy, LeaveType,
+                   EmergencyContact, EmployeeNumber, JobCode, LeavePolicy, LeaveType,
                    AccrualMethod, PayCycle, Status, EmploymentType, ...
 Program.cs         Sample scenario
 appsettings.json   Company settings
@@ -229,22 +266,32 @@ appsettings.json   Company settings
 ## Roadmap and known gaps
 
 **In progress or stubbed**
-- `EmployeeNumber`, `SalaryBand` and `DateRange` are empty placeholders.
-  Employee numbers are not generated yet.
+- `SalaryBand` and `DateRange` are empty placeholders.
+- Employee numbers are kept only in memory. A database-backed
+  `IEmployeeNumberGenerator`, such as a SQL sequence, is needed to keep numbers
+  unique across runs.
 - `Building` exists but isn't connected to anything else yet.
 - The gross pay demo in `Program.cs` is commented out.
 - `LeaveEntry` has no `Id` or hours total yet, and approve/decline don't check
   the current status. Leave requests don't reserve hours from the balance yet.
-- Accruals don't run per pay period yet, and there is no year-end carryover
-  process.
+- Nothing calls `LeaveBalance.Accrue` on each payroll run yet, and there is no
+  year-end carryover process. Until there is, a starting balance for an
+  employee hired in an earlier year leaves out hours carried over from
+  previous years.
+- `AccruedThisYear` counts pay periods as days elapsed × periods per year ÷
+  365. That's accurate for Weekly and BiWeekly pay. Exact SemiMonthly and
+  Monthly counts would need the actual pay dates.
 
 **Known issues**
-- `Address` stores the country code instead of the postal code (for example
-  `NJ US, US`), and Canadian postal code validation checks the wrong value.
-- `CreateLeaveBalances` creates 0-hour balances for `Unlimited` leave types.
-  It should skip them using `LeavePolicy.TracksBalance`.
+- US ZIP codes are now stored correctly. Canadian postal codes still aren't:
+  `NormalizePostalCode` checks and stores the country code (`"CA"`) instead of
+  the postal code, so every Canadian address is rejected.
+- `CalculateAccrued` (used for `AnnualGrant`) throws if the hire date is in
+  the future, so leave balances can't be created for a `Pending` hire.
+  `AccruedThisYear` returns 0 in that case.
 - `new Employee(...)` can still be called directly, which skips the
-  department and job code checks in `EmployeeFactory`.
+  department and job code checks in `EmployeeFactory` and lets the caller pass
+  any employee number, including one already in use.
 
 **Planned**
 - `Position` (a job code in a department, a single seat), for headcount
