@@ -169,6 +169,55 @@ The code is split into two layers. Each is a folder inside a single project.
 - `PayCycle` enum values are pay periods per year (`Weekly = 52`,
   `BiWeekly = 26`, ...), so they can be used directly in calculations.
 
+### Payroll runs and payslips
+- **`PayPeriod`**: a start date, an end date and a short description, such as
+  `2027-W01`. Both dates are required, the start can't be after the end, and
+  the description can't be blank.
+- **`Deduction`**: a name and an amount as `Money`. The amount can't be
+  negative.
+- **`PaySlip`**: one employee's pay for one pay period, with `GrossPay`,
+  `Deductions`, `TotalDeductions` and `NetPay` (gross − deductions). It rejects:
+  - a negative gross pay
+  - a `null` deduction
+  - a deduction in a different currency from the gross pay
+  - deductions larger than gross pay, so net pay can never be negative
+
+  The deductions are copied into a read-only list, so they can't change after
+  the payslip is created.
+- **`PayrollRun`**: an `Entity` holding the payslips for one pay period, with
+  `PayPeriod`, `Status`, `RunById` and `Payslips`. The status controls what can
+  change:
+
+  | Status | Allowed | Moves to |
+  |---|---|---|
+  | `Draft` | Add or remove payslips | `Calculated` (needs at least 1 payslip) |
+  | `Calculated` | Nothing | Back to `Draft` to fix mistakes, or on to `Locked` |
+  | `Locked` | Nothing | Final |
+
+  A run rejects a second payslip for the same employee, and a payslip for a
+  different pay period.
+- **`PayrollRunService`** makes these changes and records an audit entry for
+  each one. Use it instead of calling `PayrollRun`'s methods directly, or the
+  change won't be audited.
+
+### Audit trail
+- **`AuditEntry`** records one change: `EntityType`, `EntityId`, `Action`
+  (`Created`, `Updated`, `StatusChanged`, `Deleted`), `ChangedById`,
+  `ChangedAtUtc`, an optional `EffectiveDate`, and `OldValuesJson` /
+  `NewValuesJson`.
+- It's append-only:
+  - every property is get-only, so an entry can't be changed, not even with a
+    `with` expression
+  - `ChangedAtUtc` is set when the entry is created, so it can't be backdated
+  - a `Created` entry has no old values and a `Deleted` entry has no new
+    values, and all JSON must be valid
+- **`IAuditLog`** only has `Append`, plus `All` and `ForEntity(type, id)` for
+  reading. `InMemoryAuditLog` keeps entries in memory.
+- For payroll runs, the JSON is a snapshot of the run before and after the
+  change: status, pay period, who started it, and each payslip's gross,
+  deductions and net as numbers. The effective date is the end of the pay
+  period.
+
 ### Leave (time off)
 - **Leave types:** `Vacation`, `Sick`, `Personal`, `Bereavement`, `Other`. A
   type is available to employees only if it has a policy in `appsettings.json`.
@@ -273,20 +322,24 @@ The code is split into two layers. Each is a folder inside a single project.
 
 ```
 Northwind.Application/
+  Audit/           IAuditLog, InMemoryAuditLog
   Catalogs/        DepartmentCatalog, JobCodeCatalog, HolidayCatalog
                    (+ their settings classes)
   Employees/       EmployeeFactory, EmployeeNumberGenerator
   Leave/           LeaveSettings, LeaveEntryFactory
-  Payroll/         PayrollSettings, CompensationFactory
+  Payroll/         PayrollSettings, CompensationFactory, PayrollRunService
 Northwind.Domain/
   Entities/
-    Common/        Entity, Money, Time/ (TimeEntry, LeaveEntry, WorkWeek)
+    Common/        Entity, Money, Audit/ (AuditEntry, AuditAction),
+                   Time/ (TimeEntry, LeaveEntry, WorkWeek)
     Employees/     Employee, Compensation (+ Salaried/Hourly/Contract),
                    overtime policies, LeaveBalance
+    Payroll/       PayrollRun
     People/        Person
     Department.cs, Building.cs
-  Types/           Value types and enums: Address, EmailAddress, PhoneNumber,
-                   EmergencyContact, EmployeeNumber, Holiday, JobCode, LeavePolicy, LeaveType,
+  Types/           Value types and enums: Address, Deduction, EmailAddress,
+                   EmergencyContact, EmployeeNumber, Holiday, JobCode, LeavePolicy,
+                   LeaveType, PayPeriod, PayrollRunStatus, PaySlip, PhoneNumber,
                    AccrualMethod, PayCycle, Status, EmploymentType, ...
 Program.cs         Sample scenario
 appsettings.json   Company settings
@@ -316,6 +369,16 @@ appsettings.json   Company settings
   `checkRequestedLeaveDatesAreHolidays` is a stub that always returns `false`.
   It also has no employee country to check against yet.
 - Only 2027 holidays are configured.
+- Payroll runs aren't connected to the rest of the system yet:
+  - nothing builds payslips from time entries and compensation
+  - deductions are entered by hand, with no tax or benefit rules
+  - when deductions exceed gross pay, the payslip is rejected, but nothing
+    reduces the deductions or carries the shortfall forward to the next pay
+    period yet
+  - `Program.cs` doesn't run a payroll
+- Audit entries and payroll runs are kept only in memory.
+- There is no user account concept. `RunById` and `ChangedById` are `Guid`s,
+  meant to be the `Id` of the employee doing the work.
 
 **Known issues**
 - `Holiday` accepts a blank name. It only rejects `null`, and
@@ -325,6 +388,8 @@ appsettings.json   Company settings
 - `new Employee(...)` can still be called directly, which skips the
   department and job code checks in `EmployeeFactory` and lets the caller pass
   any employee number, including one already in use.
+- `PayrollRun`'s methods can be called directly instead of through
+  `PayrollRunService`, which skips the audit entry.
 
 **Planned**
 - `Position` (a job code in a department, a single seat), for headcount
