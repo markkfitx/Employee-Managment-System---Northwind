@@ -28,12 +28,14 @@ and prints their details, leave balances and a sample leave request:
 === Employee created ===
 Employee no.:  E000001
 Full name:     Janie Doe
+Status:        Pending
+Hire date:     1/8/2027
 Department:    Engineering (ENG)
 Job:           Software Engineer I (SWE1)
 Compensation:  Salaried: 80,000.00 USD/yr, paid Weekly
 ...
 === Leave Balances===
-  Vacation: 108.4619 hours available (Accrued: 108.4619, Used: 0, Pending: 0)
+  Vacation: 110.7696 hours available (Accrued: 110.7696, Used: 0, Pending: 0)
   Sick: 40 hours available (Accrued: 40, Used: 0, Pending: 0)
   Personal: 16 hours available (Accrued: 16, Used: 0, Pending: 0)
 Leave request: Vacation 12/21/2026 - 12/24/2026, status: Pending
@@ -125,6 +127,22 @@ The code is split into two layers. Each is a folder inside a single project.
 - Lookups: `Exists(code)`, `Get(code)` (throws with the list of valid codes),
   `All`, and `JobCodeCatalog.ForDepartment(code)`.
 
+### Holidays
+- `HolidayCatalog` loads the `Holidays` list from `appsettings.json` into a
+  dictionary keyed by `(Date, Country)`. Each entry is a `Holiday` with a name,
+  date and country: `US`, `CA` or `Both`.
+- `appsettings.json` lists the 2027 US federal holidays and the Canadian
+  federal statutory holidays (Canada Labour Code). Dates are the days off: when
+  a holiday falls on a weekend, the observed weekday is listed instead, for
+  example `Christmas Day (observed)`. Provincial holidays aren't included.
+- Startup validation rejects:
+  - the same date twice for the same country
+  - a `Both` holiday on the same date as a `US` or `CA` holiday, since `Both`
+    already covers both countries
+- Lookups: `Exists(date, country)` and `Exists(startDate, endDate, country)`.
+  Both also match `Both` holidays. `PrintHolidays()` writes the list to the
+  console.
+
 ### Compensation and payroll
 - Three pay types share an abstract `Compensation` base class:
 
@@ -159,7 +177,7 @@ The code is split into two layers. Each is a folder inside a single project.
   | Method | Behaviour |
   |---|---|
   | `PerPayPeriod` | `HoursPerYear` is spread across the employee's pay periods (`HoursPerPayPeriod(payCycle)`). |
-  | `AnnualGrant` | The full year's hours are granted at once. |
+  | `AnnualGrant` | The full year's hours are granted at once, starting on the first day. |
   | `Unlimited` | No balance is tracked. |
 
   Optional `Cap` (the most hours the balance can hold) and `CarryoverMax` (the
@@ -172,7 +190,11 @@ The code is split into two layers. Each is a folder inside a single project.
   - `Release`: on decline or cancellation.
   - `Adjust`: manual HR correction.
 - **`LeaveEntryFactory`**:
-  - `Request(...)` creates a `LeaveEntry` for an enabled leave type.
+  - Takes the `HolidayCatalog` in its constructor.
+  - `Request(...)` creates a `LeaveEntry` for an enabled leave type. It rejects
+    a start date after the end date, and a one-day request marked half-day at
+    both the start and the end.
+  - `IsSupported(type)` says whether a leave type is enabled.
   - `CreateLeaveBalances(frontload, hireDate, payCycle)` builds a new
     employee's starting balances from the policies. Pass the pay cycle from the
     employee's compensation (`compensation.PayFrequency`).
@@ -183,10 +205,12 @@ The code is split into two layers. Each is a folder inside a single project.
         completed so far this calendar year (or since the hire date, if later)
         × `HoursPerPayPeriod(payCycle)`. For example, 120 h/year paid weekly,
         as of late November, gives 47 periods × 2.3077 h ≈ 108.5 hours.
-      - `AnnualGrant` calls `CalculateAccrued`: `HoursPerYear` for each full
-        year worked.
+      - `AnnualGrant` calls `CalculateAccrued`: `HoursPerYear` × (full years
+        worked + 1), so the first year's hours are there on day one.
     - All balances are limited by `Cap`. `Unlimited` types are skipped, since
       they have no balance to track.
+    - If the hire date is in the future (a `Pending` hire), every method
+      returns 0.
   - After the starting balance, per-pay-period leave is meant to grow by
     `HoursPerPayPeriod(payCycle)` on each payroll run, through
     `LeaveBalance.Accrue`.
@@ -226,7 +250,12 @@ The code is split into two layers. Each is a folder inside a single project.
       { "Type": "Sick",     "Method": "AnnualGrant",  "HoursPerYear": 40,  "Cap": 40 },
       { "Type": "Bereavement", "Method": "Unlimited" }
     ]
-  }
+  },
+  "Holidays": [
+    { "Name": "New Year's Day", "Date": "2027-01-01", "Country": "Both" },
+    { "Name": "Memorial Day",   "Date": "2027-05-31", "Country": "US" },
+    { "Name": "Canada Day",     "Date": "2027-07-01", "Country": "CA" }
+  ]
 }
 ```
 
@@ -236,6 +265,7 @@ The code is split into two layers. Each is a folder inside a single project.
 | `Departments` | At least one. Codes must be 2+ uppercase letters and unique. Name is required. |
 | `JobCodes` | At least one. Codes must be 3+ uppercase letters or digits and unique. Description is required. Every allowed department must exist. |
 | `Leave:Policies` | At least one. Type and method must be valid names, with one policy per type. `HoursPerYear > 0` unless `Unlimited`. `Unlimited` policies can't set hours, cap or carryover. `CarryoverMax` can't be more than `Cap`. |
+| `Holidays` | At least one. Date is required. Country must be `US`, `CA` or `Both`. No duplicate date for the same country, and no `Both` holiday on the same date as a `US` or `CA` one. |
 
 ---
 
@@ -243,7 +273,8 @@ The code is split into two layers. Each is a folder inside a single project.
 
 ```
 Northwind.Application/
-  Catalogs/        DepartmentCatalog, JobCodeCatalog (+ their settings classes)
+  Catalogs/        DepartmentCatalog, JobCodeCatalog, HolidayCatalog
+                   (+ their settings classes)
   Employees/       EmployeeFactory, EmployeeNumberGenerator
   Leave/           LeaveSettings, LeaveEntryFactory
   Payroll/         PayrollSettings, CompensationFactory
@@ -255,7 +286,7 @@ Northwind.Domain/
     People/        Person
     Department.cs, Building.cs
   Types/           Value types and enums: Address, EmailAddress, PhoneNumber,
-                   EmergencyContact, EmployeeNumber, JobCode, LeavePolicy, LeaveType,
+                   EmergencyContact, EmployeeNumber, Holiday, JobCode, LeavePolicy, LeaveType,
                    AccrualMethod, PayCycle, Status, EmploymentType, ...
 Program.cs         Sample scenario
 appsettings.json   Company settings
@@ -281,15 +312,16 @@ appsettings.json   Company settings
 - `AccruedThisYear` counts pay periods as days elapsed × periods per year ÷
   365. That's accurate for Weekly and BiWeekly pay. Exact SemiMonthly and
   Monthly counts would need the actual pay dates.
+- `Request(...)` is meant to reject leave on a holiday, but
+  `checkRequestedLeaveDatesAreHolidays` is a stub that always returns `false`.
+  It also has no employee country to check against yet.
+- Only 2027 holidays are configured.
 
 **Known issues**
-- Lowercase Canadian postal codes (for example `"m5h1a1"`) are rejected. The
-  input is converted to uppercase only after the `CaPostal` check, which
-  accepts uppercase letters only. Uppercase codes, with or without the space,
-  work and are stored as `A1A 1A1`.
-- `CalculateAccrued` (used for `AnnualGrant`) throws if the hire date is in
-  the future, so leave balances can't be created for a `Pending` hire.
-  `AccruedThisYear` returns 0 in that case.
+- `Holiday` accepts a blank name. It only rejects `null`, and
+  `HolidaySetting.Name` defaults to `""`.
+- `PrintHolidays()` doesn't print in date order, because a dictionary has no
+  fixed order.
 - `new Employee(...)` can still be called directly, which skips the
   department and job code checks in `EmployeeFactory` and lets the caller pass
   any employee number, including one already in use.

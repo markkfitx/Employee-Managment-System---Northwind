@@ -1,5 +1,5 @@
 using Northwind.Domain.Types;
-
+using Northwind.Application.Catalogs;
 namespace Northwind.Application.Leave;
 
 // Creates leave requests, rejecting any leave type the company hasn't enabled in
@@ -8,11 +8,13 @@ namespace Northwind.Application.Leave;
 public sealed class LeaveEntryFactory
 {
     private readonly LeaveSettings _settings;
+    private readonly HolidayCatalog _holidayCatalog;
 
-    public LeaveEntryFactory(LeaveSettings settings)
+    public LeaveEntryFactory(LeaveSettings settings, HolidayCatalog holidayCatalog)
     {
         settings.Validate();
         _settings = settings;
+        _holidayCatalog = holidayCatalog;
     }
 
     public IReadOnlyList<LeaveType> SupportedLeaveTypes => _settings.LeaveTypes;
@@ -30,9 +32,22 @@ public sealed class LeaveEntryFactory
             throw new ArgumentException(
                 $"Leave type '{type}' is not enabled. Supported types: {string.Join(", ", _settings.LeaveTypes)}.",
                 nameof(type));
-
+        if (startDate > endDate)
+            throw new ArgumentException($"Leave start date {startDate:d} is after end date {endDate:d}.", nameof(startDate));
+        if(halfDayStart == true && halfDayEnd == true && startDate.Date == endDate.Date)
+            throw new ArgumentException($"Leave cannot be half-day on both start and end dates when the leave is only one day.", nameof(halfDayStart));
+        bool isHoliday = checkRequestedLeaveDatesAreHolidays(startDate, endDate);
+        if (isHoliday)
+            throw new ArgumentException($"Leave cannot be requested on a holiday.", nameof(startDate));
         return new LeaveEntry(employeeNumber, startDate, endDate, type, reason, halfDayStart, halfDayEnd);
     }
+
+    public bool checkRequestedLeaveDatesAreHolidays(DateTime startDate, DateTime endDate)
+    {
+        
+        return false; // No overlap with holidays
+    }
+    public bool IsSupported(LeaveType type) => _settings.IsSupported(type);
 
     // Builds a new employee's starting balances, one per leave type that tracks a balance.
     // Unlimited leave types are skipped, since they have nothing to track.

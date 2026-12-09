@@ -66,19 +66,15 @@ public sealed record LeavePolicy
 
     public decimal FronLoadAccrued(DateOnly hireDate, DateOnly asOfDate)
     {
-        if (Method == AccrualMethod.Unlimited)
+        if (Method == AccrualMethod.Unlimited || hireDate > asOfDate)
             return 0;
-        if (hireDate > asOfDate)
-            throw new ArgumentException("Hire date cannot be after the as-of date.", nameof(hireDate));
         return Math.Min(HoursPerYear, Cap ?? HoursPerYear);
     }
 
     public decimal CalculateAccrued(DateOnly hireDate, DateOnly asOfDate)
     {
-        if (Method == AccrualMethod.Unlimited)
+        if (Method == AccrualMethod.Unlimited || hireDate > asOfDate)
             return 0;
-        if (hireDate > asOfDate)
-            throw new ArgumentException("Hire date cannot be after the as-of date.", nameof(hireDate));
 
         var yearsWorked = asOfDate.Year - hireDate.Year;
         if (asOfDate < hireDate.AddYears(yearsWorked))
@@ -88,7 +84,7 @@ public sealed record LeavePolicy
         {
             AccrualMethod.PerPayPeriod => throw new InvalidOperationException(
                 $"{Type} is accrued per pay period; use AccruedThisYear(hireDate, asOfDate, payCycle)."),
-            AccrualMethod.AnnualGrant => yearsWorked * HoursPerYear,
+            AccrualMethod.AnnualGrant => (yearsWorked + 1) * HoursPerYear,
             _ => throw new InvalidOperationException($"Unknown accrual method: {Method}.")
         };
 

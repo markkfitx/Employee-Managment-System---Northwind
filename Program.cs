@@ -19,25 +19,23 @@ try
 
     var payrollSettings = configuration.GetSection("Payroll").Get<PayrollSettings>()
         ?? throw new InvalidOperationException("appsettings.json has no 'Payroll' section.");
-
-    var compensationFactory = new CompensationFactory(payrollSettings);
-
     // ---- Load leave settings. Unknown leave type names in the JSON throw here. ----
     var leaveSettings = configuration.GetSection("Leave").Get<LeaveSettings>()
         ?? throw new InvalidOperationException("appsettings.json has no 'Leave' section.");
-
-    var leaveFactory = new LeaveEntryFactory(leaveSettings);
-    //foreach (var policy in leaveSettings.LeavePolicies)
-    //    Console.WriteLine($"  Leave policy: {policy.Describe()}");
     var departmentSettings = configuration.GetSection("Departments").Get<List<DepartmentSetting>>()
         ?? throw new InvalidOperationException("appsettings.json has no 'Departments' section.");
-    //Console.WriteLine($"  Default pay cycle: {payrollSettings.DefaultPayCycle}, overtime rule: {compensationFactory.DefaultOvertimePolicy().Description}");
-
-    var departmentCatalog = new DepartmentCatalog(departmentSettings);
-
     var jobCodeSettings = configuration.GetSection("JobCodes").Get<List<JobCodeSetting>>()
         ?? throw new InvalidOperationException("appsettings.json has no 'JobCodes' section.");
+    var holidaySettings = configuration.GetSection("Holidays").Get<List<HolidaySetting>>()
+        ?? throw new InvalidOperationException("appsettings.json has no 'Holidays' section.");
+
+    var compensationFactory = new CompensationFactory(payrollSettings);
+    var holidayCatalog = new HolidayCatalog(holidaySettings);
+    var leaveFactory = new LeaveEntryFactory(leaveSettings, holidayCatalog);
+    var departmentCatalog = new DepartmentCatalog(departmentSettings);
     var jobCodeCatalog = new JobCodeCatalog(jobCodeSettings, departmentCatalog);
+
+
     // In-memory numbering restarts each run; pass the highest number already used to continue from it.
     var employeeNumbers = new SequentialEmployeeNumberGenerator(lastIssued: 0);
     var employeeFactory = new EmployeeFactory(departmentCatalog, jobCodeCatalog, employeeNumbers);
@@ -72,7 +70,7 @@ try
         workEmail: workEmail,
         homeAddress: address,
         type: EmploymentType.FullTime,
-        hireDate: new DateOnly(2024, 1, 8),
+        hireDate: new DateOnly(2027, 1, 8),
         departmentCode: "ENG",
         jobCode: "SWE1",
         compensation: compensation,
