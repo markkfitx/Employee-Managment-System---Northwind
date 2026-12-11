@@ -94,6 +94,19 @@ public class Employee : Person
             throw new InvalidOperationException(
                 $"{contact.FirstName} {contact.LastName} is not an emergency contact of {EmployeeNumber}.");
     }
+    public void RemoveEmergencyContact(string firstName, string lastName)
+    {
+        ArgumentNullException.ThrowIfNull(firstName);
+        ArgumentNullException.ThrowIfNull(lastName);
+
+        var matches = _emergencyContacts.Where(c => c.FirstName.Equals(firstName, StringComparison.OrdinalIgnoreCase) && c.LastName.Equals(lastName, StringComparison.OrdinalIgnoreCase)).ToList();
+        if(matches.Count == 0)
+            throw new InvalidOperationException($"No matching contact for {firstName} {lastName}");
+        if (matches.Count > 1)
+            throw new InvalidOperationException($"{EmployeeNumber} has {matches.Count} contacts named {firstName} {lastName}.");
+
+        RemoveEmergencyContact(matches[0]);
+    }
 
     // ---- Leave balances ----
     // Added after hiring, because a balance records which employee it belongs to,

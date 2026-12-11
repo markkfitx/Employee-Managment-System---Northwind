@@ -84,7 +84,9 @@ try
         employee.AddLeaveBalance(balance);
 
     //Console.WriteLine("Adding emergency contact...");
-    employee.AddEmergencyContact("John", "Doe", Relationship.Spouse, "5195550199");
+    employee.AddEmergencyContact("John", "Doe", Relationship.Parent, "5195550199");
+    employee.AddEmergencyContact("Sarah", "Doe", Relationship.Spouse, "6025550199");
+    employee.RemoveEmergencyContact("John", "Doe");
 
     Console.WriteLine();
     Console.WriteLine("=== Employee created ===");

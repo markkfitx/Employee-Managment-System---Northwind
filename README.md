@@ -36,14 +36,17 @@ Hire date:     1/8/2027
 Department:    Engineering (ENG)
 Job:           Software Engineer I (SWE1)
 Compensation:  Salaried: 80,000.00 USD/yr, paid Weekly
-Emergency:     John Doe (Spouse), phone: +15195550199
+Emergency:     Sarah Doe (Spouse), phone: +16025550199
 === Leave Balances===
   Vacation 2026: 113.0773 hours available (Accrued: 113.0773, Carried over: 0, Used: 0, Pending: 0)
   Sick 2026: 40 hours available (Accrued: 40, Carried over: 0, Used: 0, Pending: 0)
   Personal 2026: 16 hours available (Accrued: 16, Carried over: 0, Used: 0, Pending: 0)
 
-Leave request: Vacation 12/21/2026 - 12/24/2026, status: Submitted
+Leave request: Vacation 12/21/2026 - 12/24/2026, status: Draft
 ```
+
+The sample adds two emergency contacts and removes one by name, so only Sarah
+is listed.
 
 The leave balances depend on the hire date, today's date and whether
 `CreateLeaveBalances` is called with front-loading on or off (see
@@ -131,7 +134,10 @@ with the same values are equal.
 - **Compensation:** `EmployeeCompensation` is the current pay.
   `CompensationHistory` holds earlier records, which are never edited.
 - **Emergency contacts:** a read-only list, changed with
-  `AddEmergencyContact` and `RemoveEmergencyContact`.
+  `AddEmergencyContact` and `RemoveEmergencyContact`. A contact can be removed
+  by passing the contact itself, or by first and last name
+  (`RemoveEmergencyContact("John", "Doe")`, ignoring upper/lower case). Removing
+  by name throws if no contact matches, or if more than one does.
 - **Leave balances:** a read-only list, filled with `AddLeaveBalance` after
   hiring, because each balance records the employee's number. It rejects
   another employee's balance and a second balance for the same leave type and
@@ -283,7 +289,9 @@ with the same values are equal.
 - **`LeaveRequest`** (an `Entity`): the employee, the leave type, `Dates` as a
   `DateRange`, `HalfDayStart` / `HalfDayEnd`, an optional `Reason` (blank
   becomes null), a `LeaveStatus` (`Draft`, `Submitted`, `Approved`,
-  `Rejected`, `Cancelled`), the `ApproverId` and a `DecisionNote`.
+  `Rejected`, `Cancelled`), the `ApproverId` and a `DecisionNote`. A new request
+  starts as `Draft`; `Submit()`, `ApproveLeave(...)` and `DeclineLeave(...)`
+  change the status.
 - **`LeaveBalance`** (an `Entity`): one per employee, leave type and year, with
   `Accrued`, `CarriedOver`, `Used` and `Pending`, and
   `Available = Accrued + CarriedOver − Used − Pending`. Operations:
@@ -416,8 +424,9 @@ appsettings.json   Company settings
 - Compensation rules: salary band checks with `BandFor`, the work-location
   currency, two-approver raises.
 - Leave rules: business-day counting (`LeaveRequest` has no `BusinessDays`
-  yet), the request workflow (requests currently start as `Submitted` rather
-  than `Draft`), balance checks and approvals.
+  yet), the request workflow (`Submit`, `ApproveLeave` and `DeclineLeave`
+  don't check the current status yet, so a request can be approved straight
+  from `Draft`), balance checks and approvals.
 - Timesheet and payroll rules.
 
 **In progress or stubbed**
