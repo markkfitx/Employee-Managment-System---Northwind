@@ -3,5 +3,6 @@ public enum LeaveType{
         Vacation,
         Personal,
         Bereavement,
-        Other
+        Parental,
+        Unpaid
     }

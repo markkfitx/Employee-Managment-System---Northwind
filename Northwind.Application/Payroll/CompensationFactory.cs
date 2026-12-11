@@ -50,23 +50,17 @@ public sealed class CompensationFactory
     }
 
     public ContractCompensation Contract(
-        decimal hourlyRate,
+        decimal dailyRate,
         string currency,
         DateOnly effectiveDate,
         DateOnly contractEnd,
-        decimal expectedHoursPerWeek,
-        PayCycle? payFrequency = null,
-        decimal? overtimeMultiplier = null,
-        IOvertimePolicy? overtimePolicy = null)
+        PayCycle? payFrequency = null)
     {
         return new ContractCompensation(
-            hourlyRate,
+            dailyRate,
             RequireSupportedCurrency(currency),
             effectiveDate,
             contractEnd,
-            expectedHoursPerWeek,
-            overtimeMultiplier ?? _settings.DefaultOvertimeMultiplier!.Value,
-            overtimePolicy ?? DefaultOvertimePolicy(),
             payFrequency ?? _settings.DefaultPayCycle!.Value);
     }
 

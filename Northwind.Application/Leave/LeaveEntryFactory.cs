@@ -19,30 +19,30 @@ public sealed class LeaveEntryFactory
 
     public IReadOnlyList<LeaveType> SupportedLeaveTypes => _settings.LeaveTypes;
 
-    public LeaveEntry Request(
+    public LeaveRequest Request(
         EmployeeNumber employeeNumber,
-        DateTime startDate,
-        DateTime endDate,
+        DateRange dates,
         LeaveType type,
-        string? reason = null,
-        bool? halfDayStart = null,
-        bool? halfDayEnd = null)
+        bool halfDayStart = false,
+        bool halfDayEnd = false,
+        string? reason = null)
     {
         if (!_settings.IsSupported(type))
             throw new ArgumentException(
                 $"Leave type '{type}' is not enabled. Supported types: {string.Join(", ", _settings.LeaveTypes)}.",
                 nameof(type));
-        if (startDate > endDate)
-            throw new ArgumentException($"Leave start date {startDate:d} is after end date {endDate:d}.", nameof(startDate));
-        if(halfDayStart == true && halfDayEnd == true && startDate.Date == endDate.Date)
-            throw new ArgumentException($"Leave cannot be half-day on both start and end dates when the leave is only one day.", nameof(halfDayStart));
-        bool isHoliday = checkRequestedLeaveDatesAreHolidays(startDate, endDate);
+        // On a one-day leave the start and end are the same day, so two half days would be
+        // the whole day. Longer leaves can be half days at both ends (e.g. Mon afternoon to Fri morning).
+        bool isOneDay = dates.Start == dates.End;
+        if (isOneDay && halfDayStart && halfDayEnd)
+            throw new ArgumentException("A one-day leave can't be a half day at both the start and the end.", nameof(halfDayStart));
+        bool isHoliday = checkRequestedLeaveDatesAreHolidays(dates.Start, dates.End);
         if (isHoliday)
-            throw new ArgumentException($"Leave cannot be requested on a holiday.", nameof(startDate));
-        return new LeaveEntry(employeeNumber, startDate, endDate, type, reason, halfDayStart, halfDayEnd);
+            throw new ArgumentException($"Leave cannot be requested on a holiday.", nameof(dates));
+        return new LeaveRequest(employeeNumber, dates, type, halfDayStart, halfDayEnd, reason);
     }
 
-    public bool checkRequestedLeaveDatesAreHolidays(DateTime startDate, DateTime endDate)
+    public bool checkRequestedLeaveDatesAreHolidays(DateOnly startDate, DateOnly endDate)
     {
         
         return false; // No overlap with holidays
@@ -56,7 +56,10 @@ public sealed class LeaveEntryFactory
     // frontload: false -> each policy uses its own method:
     //   PerPayPeriod: hours for the pay periods already completed this year (uses payCycle).
     //   AnnualGrant:  HoursPerYear for each full year worked.
-    public List<LeaveBalance> CreateLeaveBalances(bool frontload, DateOnly hireDate, PayCycle payCycle)
+    //
+    // The balances are for the current year. Call this after hiring, because each
+    // balance records the employee's number, then add them with employee.AddLeaveBalance.
+    public List<LeaveBalance> CreateLeaveBalances(EmployeeNumber employeeNumber, bool frontload, DateOnly hireDate, PayCycle payCycle)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var balances = new List<LeaveBalance>();
@@ -76,7 +79,7 @@ public sealed class LeaveEntryFactory
                 };
 
             // Used and Pending start at zero; payroll runs add to Accrued later.
-            balances.Add(new LeaveBalance(leaveType, accrued, 0m, 0m));
+            balances.Add(new LeaveBalance(employeeNumber, leaveType, today.Year, accrued, used: 0m, pending: 0m));
         }
 
         return balances;

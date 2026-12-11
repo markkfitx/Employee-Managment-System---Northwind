@@ -15,16 +15,13 @@ public sealed class PayrollRun : Entity
 
     public PayPeriod PayPeriod { get; }
     public PayrollRunStatus Status { get; private set; }
-    public Guid RunById { get; }      // the user who started the run
+    public EmployeeNumber RunById { get; }      // the employee who started the run
     public IReadOnlyList<PaySlip> Payslips => _payslips.AsReadOnly();
 
-    public PayrollRun(PayPeriod payPeriod, Guid runById)
+    public PayrollRun(PayPeriod payPeriod, EmployeeNumber runById)
     {
         PayPeriod = payPeriod ?? throw new ArgumentNullException(nameof(payPeriod), "Pay period cannot be null.");
-        if (runById == Guid.Empty)
-            throw new ArgumentException("The user starting the run is required.", nameof(runById));
-
-        RunById = runById;
+        RunById = runById ?? throw new ArgumentNullException(nameof(runById), "The employee starting the run is required.");
         Status = PayrollRunStatus.Draft;
     }
 

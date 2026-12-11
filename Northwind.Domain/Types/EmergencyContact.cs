@@ -10,7 +10,8 @@ public sealed record EmergencyContact{
     public EmergencyContact(string fName, string lName, Relationship relation, string? phone = null){
         FirstName = fName;
         LastName = lName;
-        Phone = new PhoneNumber(phone);
+        // No phone given means no PhoneNumber, rather than an empty one.
+        Phone = string.IsNullOrWhiteSpace(phone) ? null : new PhoneNumber(phone);
         Relation = relation;
     }
 }

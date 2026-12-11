@@ -1,4 +1,4 @@
-public enum EmployeeStatus
+public enum EmploymentStatus
 {
     Pending,
     Active,

@@ -26,7 +26,7 @@ public class HourlyCompensation : Compensation{
 
     public override string Kind => "Hourly";
 
-    public override Money CalculateGrossPay(IReadOnlyList<TimeEntry> timeEntries) =>
+    public override Money CalculateGrossPay(IReadOnlyList<TimeEntry> timeEntries, PayPeriod period) =>
         CalculateHourlyPay(timeEntries, HourlyRate, OvertimePolicy, OvertimeMultiplier);
 
     // Rate x scheduled hours x 52 weeks.

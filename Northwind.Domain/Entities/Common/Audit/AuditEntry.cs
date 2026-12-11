@@ -21,7 +21,7 @@ public sealed record AuditEntry
     public string EntityType { get; }          // e.g. "PayrollRun"
     public Guid EntityId { get; }
     public AuditAction Action { get; }
-    public Guid ChangedById { get; }           // the user who made the change
+    public EmployeeNumber ChangedById { get; } // the employee who made the change
     public DateTime ChangedAtUtc { get; }      // set here, not by the caller, so it can't be backdated
     public DateOnly? EffectiveDate { get; }    // when the change takes effect, if different, e.g. a pay period end
     public string? OldValuesJson { get; }
@@ -31,7 +31,7 @@ public sealed record AuditEntry
         string entityType,
         Guid entityId,
         AuditAction action,
-        Guid changedById,
+        EmployeeNumber changedById,
         string? oldValuesJson,
         string? newValuesJson,
         DateOnly? effectiveDate = null)
@@ -39,8 +39,7 @@ public sealed record AuditEntry
         ArgumentException.ThrowIfNullOrWhiteSpace(entityType);
         if (entityId == Guid.Empty)
             throw new ArgumentException("Entity id is required.", nameof(entityId));
-        if (changedById == Guid.Empty)
-            throw new ArgumentException("The user who made the change is required.", nameof(changedById));
+        ArgumentNullException.ThrowIfNull(changedById);
         if (!Enum.IsDefined(action))
             throw new ArgumentOutOfRangeException(nameof(action), action, "Unknown audit action.");
 

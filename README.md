@@ -1,14 +1,16 @@
 # Northwind Employee Management System
 
 A C# / .NET 10 console application that models the core of an HR system:
-employees, compensation and payroll rules, leave (time off), departments and
-job codes. Company-specific rules, such as pay cycles, overtime, leave
-policies, departments and job codes, are kept in `appsettings.json`, not in
-the code.
+employees, departments and job codes, compensation and payroll, leave (time
+off), timesheets, holidays and an audit trail. Company-specific rules, such as
+pay cycles, overtime, leave policies, departments, job codes, salary bands and
+holidays, are kept in `appsettings.json`, not in the code.
 
-The project is in active development. The domain model and its validation
-are in place. There is no database or user interface yet, and `Program.cs`
-runs a sample scenario end to end.
+The project follows a technical specification. Its overview and domain model
+(sections 1–2: value objects, entities and their relationships) are in place.
+The business rules in section 3 (status transitions, approval workflows,
+headcount and salary band checks, and so on) come next. There is no database or
+user interface yet, and `Program.cs` runs a sample scenario end to end.
 
 ---
 
@@ -21,24 +23,26 @@ dotnet build
 dotnet run
 ```
 
-`Program.cs` loads the settings, builds the catalogs, hires a sample employee
-and prints their details, leave balances and a sample leave request:
+`Program.cs` loads the settings, builds the catalogs, hires a sample employee,
+adds their leave balances and prints their details and a sample leave request:
 
 ```
 === Employee created ===
-Employee no.:  E000001
+Employee no.:  NW-000001
 Full name:     Janie Doe
+Phone:         +15195550142
 Status:        Pending
 Hire date:     1/8/2027
 Department:    Engineering (ENG)
 Job:           Software Engineer I (SWE1)
 Compensation:  Salaried: 80,000.00 USD/yr, paid Weekly
-...
+Emergency:     John Doe (Spouse), phone: +15195550199
 === Leave Balances===
-  Vacation: 110.7696 hours available (Accrued: 110.7696, Used: 0, Pending: 0)
-  Sick: 40 hours available (Accrued: 40, Used: 0, Pending: 0)
-  Personal: 16 hours available (Accrued: 16, Used: 0, Pending: 0)
-Leave request: Vacation 12/21/2026 - 12/24/2026, status: Pending
+  Vacation 2026: 113.0773 hours available (Accrued: 113.0773, Carried over: 0, Used: 0, Pending: 0)
+  Sick 2026: 40 hours available (Accrued: 40, Carried over: 0, Used: 0, Pending: 0)
+  Personal 2026: 16 hours available (Accrued: 16, Carried over: 0, Used: 0, Pending: 0)
+
+Leave request: Vacation 12/21/2026 - 12/24/2026, status: Submitted
 ```
 
 The leave balances depend on the hire date, today's date and whether
@@ -60,8 +64,8 @@ The code is split into two layers. Each is a folder inside a single project.
 
 | Layer | Folder | Responsibility |
 |---|---|---|
-| **Domain** | `Northwind.Domain/` | Business objects and their rules: `Employee`, `Compensation`, `LeaveBalance`, `LeavePolicy`, value types such as `Money` and `Address`. It has no dependency on configuration. |
-| **Application** | `Northwind.Application/` | Loads and validates `appsettings.json`, holds the catalogs, and contains the factories that create domain objects using company settings. |
+| **Domain** | `Northwind.Domain/` | Business objects and their rules: `Employee`, `Department`, `Compensation`, `LeaveRequest`, `PayrollRun`, value types such as `Money` and `DateRange`. It has no dependency on configuration. |
+| **Application** | `Northwind.Application/` | Loads and validates `appsettings.json`, holds the catalogs, and contains the factories and services that create and change domain objects using company settings. |
 | **Entry point** | `Program.cs` | Composes everything and runs the sample scenario. |
 
 ### Design principles
@@ -70,8 +74,12 @@ The code is split into two layers. Each is a folder inside a single project.
   40-hour overtime threshold or 120 hours of vacation, is written into a domain
   class. The Application layer reads these values and passes them in.
 - **Invalid objects can't be created.** Constructors check their inputs and
-  throw on bad data, for example a wrong ZIP code format, a negative salary, or
-  a leave policy whose carryover exceeds its cap.
+  throw on bad data, for example a wrong postal code, a negative salary, or a
+  salary band whose maximum is below its minimum.
+- **Changes go through methods.** Lists that change over time (emergency
+  contacts, leave balances, payslips) are private, and callers get a read-only
+  view. Adding and removing go through methods, so any rules for them live in
+  one place.
 - **Bad config fails at startup.** Settings are bound as plain strings and
   converted explicitly. The .NET configuration binder silently drops list items
   it can't convert, so binding them directly would let a typo like `"Vacaton"`
@@ -82,33 +90,55 @@ The code is split into two layers. Each is a folder inside a single project.
 - **Reference data is stored by key.** Departments and job codes are defined once
   in catalogs. An `Employee` stores only the codes (`"ENG"`, `"SWE1"`) and looks
   up the full object in the catalog when needed.
+- **Employees are referred to by employee number.** Everything that points at
+  an employee (manager, department head, approver, leave balances, time
+  entries, payslips, who ran a payroll, who made a change) stores an
+  `EmployeeNumber`, not a `Guid`.
 
 ---
 
 ## Features
 
+### Value objects
+
+Immutable, checked in their constructor, and compared by value: two objects
+with the same values are equal.
+
+| Type | Holds | Rules |
+|---|---|---|
+| `Money` | `Amount`, `Currency` | Currency is `USD` or `CAD`. Rounded to 2 decimals (`MidpointRounding.ToEven`). Adding two amounts in different currencies throws. |
+| `EmployeeNumber` | `Value`, e.g. `NW-004217` | `NW-` + 6 digits. `Parse` accepts `"NW-004217"`, `"nw-004217"` or the legacy `"4217"`. |
+| `EmailAddress` | `Value` | Valid format, at most 254 characters, stored in lowercase. |
+| `PhoneNumber` | `Phone`, e.g. `+15195550142` | North American numbers, stored in E.164 form. Accepts `(519) 555-0142`, `519.555.0142`, `+1 519 555 0142` and so on; all become `+15195550142`. |
+| `Address` | `Line1`, `Line2`, `City`, `Region`, `PostalCode`, `Country` | Country is `US` or `CA`. US ZIP (`12345` or `12345-6789`) or Canadian postal code (stored as `A1A 1A1`). |
+| `DateRange` | `Start`, `End` | Both days included; `End` can't be before `Start`. `Contains(date)`, `Overlaps(other)` and `Days` (calendar days). |
+| `SalaryBand` | `Min`, `Max` (`Money`) | `Min > 0`, `Max >= Min`, same currency. `Contains(amount)` includes both ends and throws for a different currency. |
+
 ### Employees
 - `Employee` inherits from `Person` (name, date of birth, work and personal
-  email, phone, home address), which inherits from `Entity` (Id, created and
-  updated timestamps, stored in UTC).
-- **Employee numbers** (`EmployeeNumber`) look like `E000123`. The value is a
-  number from 1 to 999,999, set once and never changed. `EmployeeNumber.Parse`
-  accepts `"E000123"`, `"e123"` or `"123"`. Two numbers with the same value are
-  equal, so they work as dictionary keys.
-- Numbers are issued by `IEmployeeNumberGenerator`, which is the only thing that
-  knows which numbers are taken. `SequentialEmployeeNumberGenerator` hands out
-  1, 2, 3, ... in memory and is thread-safe, but restarts every run. Pass
+  email, phone, home address), which inherits from `Entity` (`Id`, created and
+  updated timestamps in UTC, and a `RowVersion`).
+- **Employee numbers** are issued by `IEmployeeNumberGenerator`, the only thing
+  that knows which numbers are taken. `SequentialEmployeeNumberGenerator` hands
+  out 1, 2, 3, ... in memory and is thread-safe, but restarts every run. Pass
   `lastIssued` to continue from an existing number.
-- The `Employee` constructor rejects a missing employee number, compensation or
-  leave balance list, a blank department or job code, an undefined employment
-  type, and an unset hire date. `Person` rejects blank or over-long first, last
-  and preferred names.
-- Employment type (`FullTime`, `PartTime`, `Contractor`, `Intern`) and status
-  (`Pending`, `Active`, `OnLeave`, `Suspended`, `Terminated`). Status starts as
-  `Active` or `Pending` depending on the hire date.
-- Emergency contacts, each with a relationship and phone number.
-- Validated value types: `EmailAddress`, `PhoneNumber` (North American) and
-  `Address` (US ZIP or Canadian postal code, 2-letter state/province code).
+- Fields: `EmploymentType` (`FullTime`, `PartTime`, `Contractor`, `Intern`),
+  `EmploymentStatus` (`Pending`, `Active`, `OnLeave`, `Suspended`,
+  `Terminated`), hire date, department and job code, `ManagerNumber` (null
+  only for the CEO), `TerminationDate` and `TerminationReason`
+  (`Resignation`, `Dismissal`, `Layoff`, `Retirement`, `ContractEnd`), and
+  `IsDeleted`.
+- **Compensation:** `EmployeeCompensation` is the current pay.
+  `CompensationHistory` holds earlier records, which are never edited.
+- **Emergency contacts:** a read-only list, changed with
+  `AddEmergencyContact` and `RemoveEmergencyContact`.
+- **Leave balances:** a read-only list, filled with `AddLeaveBalance` after
+  hiring, because each balance records the employee's number. It rejects
+  another employee's balance and a second balance for the same leave type and
+  year.
+- The constructor rejects a missing employee number or compensation, a blank
+  department or job code, an undefined employment type and an unset hire date.
+  `Person` rejects blank or over-long first, last and preferred names.
 - **Hiring goes through `EmployeeFactory.Hire(...)`**, which checks that:
   - the department exists,
   - the job code exists,
@@ -117,20 +147,39 @@ The code is split into two layers. Each is a folder inside a single project.
   The employee number is issued only after all three checks pass, so a failed
   hire doesn't use one up.
 
-### Departments and job codes
-- `DepartmentCatalog` and `JobCodeCatalog` load from `appsettings.json` into
-  case-insensitive dictionaries keyed by code.
-- Job codes are company-wide (the same job can exist in several departments).
-  Each one lists its `AllowedDepartments` and a budgeted `HeadCount`.
-- Startup validation catches duplicate codes, bad formats and job codes that
-  refer to unknown departments.
-- Lookups: `Exists(code)`, `Get(code)` (throws with the list of valid codes),
-  `All`, and `JobCodeCatalog.ForDepartment(code)`.
+### Departments
+- `Department` is an `Entity` with:
+  - `Code`: 2–6 uppercase letters, unique
+  - `Name`: 1–100 characters
+  - `ParentDepartmentCode`: the department above it, or null at the top
+  - `HeadEmployeeId`: the department head's employee number, or null
+  - `CostCenter`: `CC-` + 4 digits, e.g. `CC-2000`. Assigned by Finance, not
+    generated, and two departments may share one.
+  - `IsActive`
+- `DepartmentCatalog` loads them from `appsettings.json` and checks, after all
+  are loaded, that every parent code exists. A parent listed later in the file
+  is still found.
+
+### Job codes (positions)
+- A job code (e.g. `SWE1`, "Software Engineer I") is defined once for the whole
+  company and lists the departments it can be used in (`AllowedDepartments`).
+  It plays the role of the specification's *Position*.
+- Each one has a `HeadCount` (at least 1), a `JobLevel` (1 = entry to
+  8 = executive) and `IsManagerial`.
+- **Salary bands per currency:** each job has one band per currency it hires
+  in, e.g. USD 50,000–100,000 and CAD 65,000–130,000. Each country sets its own
+  range from its own job market, so the CAD band isn't a converted USD band.
+  `BandFor("CAD")` returns the band for employees paid in that currency, and
+  throws if the job has none (so it can't be filled in that country).
+- `JobCodeCatalog` checks at startup: duplicate codes, bad formats, unknown
+  departments, invalid bands, and more than one band in the same currency.
+- Lookups (both catalogs): `Exists(code)`, `Get(code)` (throws with the list of
+  valid codes), `All`, and `JobCodeCatalog.ForDepartment(code)`.
 
 ### Holidays
 - `HolidayCatalog` loads the `Holidays` list from `appsettings.json` into a
   dictionary keyed by `(Date, Country)`. Each entry is a `Holiday` with a name,
-  date and country: `US`, `CA` or `Both`.
+  date and country: `US`, `CA` or `Both`. A blank name is rejected.
 - `appsettings.json` lists the 2027 US federal holidays and the Canadian
   federal statutory holidays (Canada Labour Code). Dates are the days off: when
   a holiday falls on a weekend, the observed weekday is listed instead, for
@@ -143,19 +192,20 @@ The code is split into two layers. Each is a folder inside a single project.
   Both also match `Both` holidays. `PrintHolidays()` writes the list to the
   console.
 
-### Compensation and payroll
-- Three pay types share an abstract `Compensation` base class:
+### Compensation
+- Three pay types share an abstract `Compensation` base class with `Currency`,
+  `EffectiveFrom`, `PayFrequency` and `Kind`:
 
-  | Type | Paid by | Annual equivalent |
+  | Type | Gross pay for one pay period | Annual equivalent |
   |---|---|---|
   | `SalariedCompensation` | Annual salary ÷ pay periods per year | The salary |
   | `HourlyCompensation` | Rate × regular hours + rate × multiplier × overtime hours | Rate × standard weekly hours × 52 |
-  | `ContractCompensation` | Same as hourly, with a contract end date | Rate × expected weekly hours × 52 |
+  | `ContractCompensation` | Approved days worked × daily rate. A day counts once, must be inside the pay period and on or before `ContractEnd`; days after it pay nothing. | Daily rate × 260 |
 
-- `CalculateGrossPay(timeEntries)` pays **approved** time entries only.
-  `ContractCompensation` throws if the contract end date has passed.
-- Overtime rules are separate classes implementing `IOvertimePolicy`, so new
-  rules don't require changes to the pay classes:
+- `CalculateGrossPay(timeEntries, payPeriod)` pays **approved** time entries
+  only.
+- Overtime rules (hourly pay only) are separate classes implementing
+  `IOvertimePolicy`, so new rules don't require changes to the pay classes:
   - `WeeklyOvertimePolicy`: hours over a weekly threshold, for example 40.
   - `DailyAndWeeklyOvertimePolicy`: hours over a daily threshold, then
     regular hours over a weekly threshold, as in California. No hour is counted
@@ -164,8 +214,6 @@ The code is split into two layers. Each is a folder inside a single project.
 - `CompensationFactory` fills in the company default pay cycle, overtime
   multiplier and overtime rule, and rejects currencies the company doesn't
   support.
-- `Money` stores an amount with an ISO 4217 currency code and is rounded to
-  cents.
 - `PayCycle` enum values are pay periods per year (`Weekly = 52`,
   `BiWeekly = 26`, ...), so they can be used directly in calculations.
 
@@ -185,8 +233,8 @@ The code is split into two layers. Each is a folder inside a single project.
   The deductions are copied into a read-only list, so they can't change after
   the payslip is created.
 - **`PayrollRun`**: an `Entity` holding the payslips for one pay period, with
-  `PayPeriod`, `Status`, `RunById` and `Payslips`. The status controls what can
-  change:
+  `PayPeriod`, `Status`, `RunById` (an employee number) and `Payslips`. The
+  status controls what can change:
 
   | Status | Allowed | Moves to |
   |---|---|---|
@@ -202,9 +250,9 @@ The code is split into two layers. Each is a folder inside a single project.
 
 ### Audit trail
 - **`AuditEntry`** records one change: `EntityType`, `EntityId`, `Action`
-  (`Created`, `Updated`, `StatusChanged`, `Deleted`), `ChangedById`,
-  `ChangedAtUtc`, an optional `EffectiveDate`, and `OldValuesJson` /
-  `NewValuesJson`.
+  (`Created`, `Updated`, `StatusChanged`, `Deleted`), `ChangedById` (the
+  employee number of who made it), `ChangedAtUtc`, an optional
+  `EffectiveDate`, and `OldValuesJson` / `NewValuesJson`.
 - It's append-only:
   - every property is get-only, so an entry can't be changed, not even with a
     `with` expression
@@ -219,8 +267,9 @@ The code is split into two layers. Each is a folder inside a single project.
   period.
 
 ### Leave (time off)
-- **Leave types:** `Vacation`, `Sick`, `Personal`, `Bereavement`, `Other`. A
-  type is available to employees only if it has a policy in `appsettings.json`.
+- **Leave types:** `Vacation`, `Sick`, `Personal`, `Parental`, `Bereavement`,
+  `Unpaid`. A type is available to employees only if it has a policy in
+  `appsettings.json`.
 - **`LeavePolicy`** sets how each type is earned:
 
   | Method | Behaviour |
@@ -231,8 +280,13 @@ The code is split into two layers. Each is a folder inside a single project.
 
   Optional `Cap` (the most hours the balance can hold) and `CarryoverMax` (the
   most unused hours kept at year end).
-- **`LeaveBalance`** tracks hours per leave type as `Accrued`, `Used` and
-  `Pending`, with `Available = Accrued − Used − Pending`. Operations:
+- **`LeaveRequest`** (an `Entity`): the employee, the leave type, `Dates` as a
+  `DateRange`, `HalfDayStart` / `HalfDayEnd`, an optional `Reason` (blank
+  becomes null), a `LeaveStatus` (`Draft`, `Submitted`, `Approved`,
+  `Rejected`, `Cancelled`), the `ApproverId` and a `DecisionNote`.
+- **`LeaveBalance`** (an `Entity`): one per employee, leave type and year, with
+  `Accrued`, `CarriedOver`, `Used` and `Pending`, and
+  `Available = Accrued + CarriedOver − Used − Pending`. Operations:
   - `Accrue`: respects the cap.
   - `Reserve`: on request; fails if not enough hours are available.
   - `Commit`: on approval.
@@ -240,20 +294,20 @@ The code is split into two layers. Each is a folder inside a single project.
   - `Adjust`: manual HR correction.
 - **`LeaveEntryFactory`**:
   - Takes the `HolidayCatalog` in its constructor.
-  - `Request(...)` creates a `LeaveEntry` for an enabled leave type. It rejects
-    a start date after the end date, and a one-day request marked half-day at
-    both the start and the end.
+  - `Request(...)` creates a `LeaveRequest` for an enabled leave type. A
+    one-day request can't be a half day at both the start and the end; longer
+    requests can (e.g. Monday afternoon to Friday morning).
   - `IsSupported(type)` says whether a leave type is enabled.
-  - `CreateLeaveBalances(frontload, hireDate, payCycle)` builds a new
-    employee's starting balances from the policies. Pass the pay cycle from the
-    employee's compensation (`compensation.PayFrequency`).
+  - `CreateLeaveBalances(employeeNumber, frontload, hireDate, payCycle)` builds
+    a new employee's balances for the current year. Pass the pay cycle from the
+    employee's compensation (`compensation.PayFrequency`), then add each balance
+    with `employee.AddLeaveBalance`.
     - `frontload: true` gives each policy its full `HoursPerYear` straight
       away, whatever the method.
     - `frontload: false` uses each policy's own method:
       - `PerPayPeriod` calls `LeavePolicy.AccruedThisYear`: the pay periods
         completed so far this calendar year (or since the hire date, if later)
-        × `HoursPerPayPeriod(payCycle)`. For example, 120 h/year paid weekly,
-        as of late November, gives 47 periods × 2.3077 h ≈ 108.5 hours.
+        × `HoursPerPayPeriod(payCycle)`.
       - `AnnualGrant` calls `CalculateAccrued`: `HoursPerYear` × (full years
         worked + 1), so the first year's hours are there on day one.
     - All balances are limited by `Cap`. `Unlimited` types are skipped, since
@@ -263,13 +317,14 @@ The code is split into two layers. Each is a folder inside a single project.
   - After the starting balance, per-pay-period leave is meant to grow by
     `HoursPerPayPeriod(payCycle)` on each payroll run, through
     `LeaveBalance.Accrue`.
-- **`LeaveEntry`** records the dates, half-day start and end, reason, and a
-  status that starts as `Pending`, with approve and decline methods.
 
 ### Time tracking
-- `TimeEntry` records an employee's hours for a work date with a status
-  (`Open`, `Pending`, `Approved`, `Declined`, `Canceled`, `Draft`), approver and
-  notes. Only approved entries count toward pay.
+- **`TimeEntry`** (an `Entity`): the hours one employee worked on one day.
+  - `Hours`: 0.25 to 16, in 0.25 steps.
+  - `TimeEntryStatus`: `Draft`, `Submitted`, `Approved` or `Rejected`. Only
+    approved entries are paid.
+  - Optional `ProjectCode` and `Notes` (blank becomes null), and the approver's
+    employee number.
 
 ---
 
@@ -287,11 +342,14 @@ The code is split into two layers. Each is a folder inside a single project.
     }
   },
   "Departments": [
-    { "Code": "ENG", "Name": "Engineering" }
+    { "Code": "HR",  "Name": "Human Resources", "ParentDepartment": null, "IsActive": true, "CostCenter": "CC-1000" },
+    { "Code": "ENG", "Name": "Engineering",     "ParentDepartment": "HR", "IsActive": true, "CostCenter": "CC-2000" }
   ],
   "JobCodes": [
-    { "Code": "SWE1", "Description": "Software Engineer I",
-      "AllowedDepartments": [ "ENG" ], "HeadCount": 10 }
+    { "Code": "SWE1", "Description": "Software Engineer I", "AllowedDepartments": ["ENG"],
+      "HeadCount": 10, "JobLevel": 1, "IsManagerial": false,
+      "SalaryBands": [ { "Currency": "USD", "Min": 50000, "Max": 100000 },
+                       { "Currency": "CAD", "Min": 65000, "Max": 130000 } ] }
   ],
   "Leave": {
     "Policies": [
@@ -311,10 +369,10 @@ The code is split into two layers. Each is a folder inside a single project.
 | Setting | Rules checked at startup |
 |---|---|
 | `Payroll` | All four settings are required. |
-| `Departments` | At least one. Codes must be 2+ uppercase letters and unique. Name is required. |
-| `JobCodes` | At least one. Codes must be 3+ uppercase letters or digits and unique. Description is required. Every allowed department must exist. |
+| `Departments` | At least one. Codes 2–6 uppercase letters and unique. Name 1–100 characters. Cost center `CC-` + 4 digits. Every parent must exist. `IsActive` defaults to true. |
+| `JobCodes` | At least one. Codes 3+ uppercase letters or digits and unique. Description required. Every allowed department must exist. `HeadCount` at least 1, `JobLevel` 1–8. At least one salary band, at most one per currency, each with `Min > 0` and `Max >= Min`. |
 | `Leave:Policies` | At least one. Type and method must be valid names, with one policy per type. `HoursPerYear > 0` unless `Unlimited`. `Unlimited` policies can't set hours, cap or carryover. `CarryoverMax` can't be more than `Cap`. |
-| `Holidays` | At least one. Date is required. Country must be `US`, `CA` or `Both`. No duplicate date for the same country, and no `Both` holiday on the same date as a `US` or `CA` one. |
+| `Holidays` | At least one. Date and name required. Country must be `US`, `CA` or `Both`. No duplicate date for the same country, and no `Both` holiday on the same date as a `US` or `CA` one. |
 
 ---
 
@@ -330,8 +388,8 @@ Northwind.Application/
   Payroll/         PayrollSettings, CompensationFactory, PayrollRunService
 Northwind.Domain/
   Entities/
-    Common/        Entity, Money, Audit/ (AuditEntry, AuditAction),
-                   Time/ (TimeEntry, LeaveEntry, WorkWeek)
+    Common/        Entity, Money, DateRange, Audit/ (AuditEntry, AuditAction),
+                   Time/ (TimeEntry, LeaveRequest, WorkWeek)
     Employees/     Employee, Compensation (+ Salaried/Hourly/Contract),
                    overtime policies, LeaveBalance
     Payroll/       PayrollRun
@@ -339,8 +397,9 @@ Northwind.Domain/
     Department.cs, Building.cs
   Types/           Value types and enums: Address, Deduction, EmailAddress,
                    EmergencyContact, EmployeeNumber, Holiday, JobCode, LeavePolicy,
-                   LeaveType, PayPeriod, PayrollRunStatus, PaySlip, PhoneNumber,
-                   AccrualMethod, PayCycle, Status, EmploymentType, ...
+                   PayPeriod, PaySlip, PhoneNumber, SalaryBand, AccrualMethod,
+                   EmploymentStatus, EmploymentType, LeaveStatus, LeaveType,
+                   PayCycle, PayrollRunStatus, TerminationReason, TimeEntryStatus, ...
 Program.cs         Sample scenario
 appsettings.json   Company settings
 ```
@@ -349,42 +408,43 @@ appsettings.json   Company settings
 
 ## Roadmap and known gaps
 
+**Next: business rules (specification section 3)**
+- Employee status transitions (activate, place on leave, suspend, terminate)
+  and the `ChangePosition`, `ChangeCompensation` and `AssignManager` methods.
+- Org rules: manager chains, department tree depth, headcount limits
+  (`FilledCount` is always 0 for now).
+- Compensation rules: salary band checks with `BandFor`, the work-location
+  currency, two-approver raises.
+- Leave rules: business-day counting (`LeaveRequest` has no `BusinessDays`
+  yet), the request workflow (requests currently start as `Submitted` rather
+  than `Draft`), balance checks and approvals.
+- Timesheet and payroll rules.
+
 **In progress or stubbed**
-- `SalaryBand` and `DateRange` are empty placeholders.
-- Employee numbers are kept only in memory. A database-backed
-  `IEmployeeNumberGenerator`, such as a SQL sequence, is needed to keep numbers
-  unique across runs.
-- `Building` exists but isn't connected to anything else yet.
-- The gross pay demo in `Program.cs` is commented out.
-- `LeaveEntry` has no `Id` or hours total yet, and approve/decline don't check
-  the current status. Leave requests don't reserve hours from the balance yet.
+- Employee numbers, payroll runs and audit entries are kept only in memory.
+- `Building` isn't part of the specification and isn't connected to anything.
+- The gross pay demo in `Program.cs` is commented out, and still uses the old
+  contract compensation parameters.
 - Nothing calls `LeaveBalance.Accrue` on each payroll run yet, and there is no
-  year-end carryover process. Until there is, a starting balance for an
-  employee hired in an earlier year leaves out hours carried over from
-  previous years.
+  year-end carryover process.
 - `AccruedThisYear` counts pay periods as days elapsed × periods per year ÷
   365. That's accurate for Weekly and BiWeekly pay. Exact SemiMonthly and
   Monthly counts would need the actual pay dates.
 - `Request(...)` is meant to reject leave on a holiday, but
   `checkRequestedLeaveDatesAreHolidays` is a stub that always returns `false`.
-  It also has no employee country to check against yet.
 - Only 2027 holidays are configured.
-- Payroll runs aren't connected to the rest of the system yet:
-  - nothing builds payslips from time entries and compensation
-  - deductions are entered by hand, with no tax or benefit rules
-  - when deductions exceed gross pay, the payslip is rejected, but nothing
-    reduces the deductions or carries the shortfall forward to the next pay
-    period yet
-  - `Program.cs` doesn't run a payroll
-- Audit entries and payroll runs are kept only in memory.
-- There is no user account concept. `RunById` and `ChangedById` are `Guid`s,
-  meant to be the `Id` of the employee doing the work.
+- Payroll runs aren't connected to the rest of the system: nothing builds
+  payslips from time entries and compensation, deductions are entered by hand,
+  and `Program.cs` doesn't run a payroll.
+- The CAD salary bands in `appsettings.json` are placeholders (the USD bands
+  × 1.3), and the cost centers are placeholders too.
 
 **Known issues**
-- `Holiday` accepts a blank name. It only rejects `null`, and
-  `HolidaySetting.Name` defaults to `""`.
 - `PrintHolidays()` doesn't print in date order, because a dictionary has no
   fixed order.
+- `Compensation.RoundToCents` rounds with `MidpointRounding.AwayFromZero`, but
+  the specification (and `Money`) use `ToEven`.
+- The shared `Status` enum is no longer used by any class.
 - `new Employee(...)` can still be called directly, which skips the
   department and job code checks in `EmployeeFactory` and lets the caller pass
   any employee number, including one already in use.
@@ -392,7 +452,5 @@ appsettings.json   Company settings
   `PayrollRunService`, which skips the audit entry.
 
 **Planned**
-- `Position` (a job code in a department, a single seat), for headcount
-  control and vacant positions.
-- Persistence (database) and an API or UI.
+- Persistence (database) and an API.
 - Unit tests.

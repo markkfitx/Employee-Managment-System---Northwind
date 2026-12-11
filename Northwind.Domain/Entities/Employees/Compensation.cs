@@ -8,7 +8,7 @@ public abstract class Compensation
 {
     public Guid Id { get; }
     public string Currency { get; }
-    public DateOnly EffectiveDate { get; }
+    public DateOnly EffectiveFrom { get; }
     public PayCycle PayFrequency { get; }
 
     // A short name for the pay type: "Salaried", "Hourly", "Contract".
@@ -20,13 +20,13 @@ public abstract class Compensation
         // Run the currency through Money once so it gets the same validation and
         // formatting ("usd" -> "USD") as every amount in the subclass.
         Currency = new Money(0m, currency).Currency;
-        EffectiveDate = effectiveDate;
+        EffectiveFrom = effectiveDate;
         PayFrequency = payFrequency;
     }
 
     // Gross pay for one pay period, before deductions.
     // Only entries with an Approved status are paid; all others are ignored.
-    public abstract Money CalculateGrossPay(IReadOnlyList<TimeEntry> timeEntries);
+    public abstract Money CalculateGrossPay(IReadOnlyList<TimeEntry> timeEntries, PayPeriod period);
 
     // Yearly amount, so different pay types can be compared (e.g. for salary band checks).
     public abstract Money AnnualEquivalent();
@@ -36,7 +36,7 @@ public abstract class Compensation
 
     // Filters a list of time entries down to the approved ones.
     protected static List<TimeEntry> ApprovedOnly(IReadOnlyList<TimeEntry> timeEntries) =>
-        timeEntries.Where(entry => entry.Entrystatus == Status.Approved).ToList();
+        timeEntries.Where(entry => entry.Status == TimeEntryStatus.Approved).ToList();
 
     // Shared by hourly-style pay: regular hours x rate + overtime hours x rate x multiplier.
     // Which hours count as overtime is decided by the overtime policy, not here.

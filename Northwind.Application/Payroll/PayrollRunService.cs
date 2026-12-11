@@ -18,31 +18,31 @@ public sealed class PayrollRunService
         _auditLog = auditLog ?? throw new ArgumentNullException(nameof(auditLog));
     }
 
-    public PayrollRun Start(PayPeriod payPeriod, Guid runById)
+    public PayrollRun Start(PayPeriod payPeriod, EmployeeNumber runById)
     {
         var run = new PayrollRun(payPeriod, runById);
         Record(run, AuditAction.Created, runById, oldValues: null, newValues: Snapshot(run));
         return run;
     }
 
-    public void AddPayslip(PayrollRun run, PaySlip payslip, Guid changedById) =>
+    public void AddPayslip(PayrollRun run, PaySlip payslip, EmployeeNumber changedById) =>
         Change(run, changedById, AuditAction.Updated, () => run.AddPayslip(payslip));
 
-    public void RemovePayslip(PayrollRun run, EmployeeNumber employeeNumber, Guid changedById) =>
+    public void RemovePayslip(PayrollRun run, EmployeeNumber employeeNumber, EmployeeNumber changedById) =>
         Change(run, changedById, AuditAction.Updated, () => run.RemovePayslip(employeeNumber));
 
-    public void MarkCalculated(PayrollRun run, Guid changedById) =>
+    public void MarkCalculated(PayrollRun run, EmployeeNumber changedById) =>
         Change(run, changedById, AuditAction.StatusChanged, run.MarkCalculated);
 
-    public void ReturnToDraft(PayrollRun run, Guid changedById) =>
+    public void ReturnToDraft(PayrollRun run, EmployeeNumber changedById) =>
         Change(run, changedById, AuditAction.StatusChanged, run.ReturnToDraft);
 
-    public void Lock(PayrollRun run, Guid changedById) =>
+    public void Lock(PayrollRun run, EmployeeNumber changedById) =>
         Change(run, changedById, AuditAction.StatusChanged, run.Lock);
 
     // Snapshot before, make the change, snapshot after, record both.
     // If the change throws, nothing is recorded, because nothing changed.
-    private void Change(PayrollRun run, Guid changedById, AuditAction action, Action change)
+    private void Change(PayrollRun run, EmployeeNumber changedById, AuditAction action, Action change)
     {
         ArgumentNullException.ThrowIfNull(run);
         var before = Snapshot(run);
@@ -50,7 +50,7 @@ public sealed class PayrollRunService
         Record(run, action, changedById, before, Snapshot(run));
     }
 
-    private void Record(PayrollRun run, AuditAction action, Guid changedById, string? oldValues, string? newValues) =>
+    private void Record(PayrollRun run, AuditAction action, EmployeeNumber changedById, string? oldValues, string? newValues) =>
         _auditLog.Append(new AuditEntry(
             EntityType, run.Id, action, changedById, oldValues, newValues,
             effectiveDate: run.PayPeriod.PPEndDate));
@@ -65,7 +65,7 @@ public sealed class PayrollRunService
             End = run.PayPeriod.PPEndDate,
             Description = run.PayPeriod.PayPeriodShortDesc
         },
-        run.RunById,
+        RunById = run.RunById.ToString(),
         // Amounts are stored as numbers, not display text like "1,000.00 USD",
         // so the JSON doesn't depend on the machine's culture settings.
         Payslips = run.Payslips.Select(p => new

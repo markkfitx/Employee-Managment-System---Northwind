@@ -74,16 +74,21 @@ try
         departmentCode: "ENG",
         jobCode: "SWE1",
         compensation: compensation,
-        leaveBalances: leaveFactory.CreateLeaveBalances(false, new DateOnly(2024, 1, 8), compensation.PayFrequency),
+        managerNumber: null,
         preferredName: "Janie",
         phoneNumber: phone);
+
+    // Leave balances are added after hiring, because each one records the employee's number.
+    var leaveBalances = leaveFactory.CreateLeaveBalances(employee.EmployeeNumber, false, new DateOnly(2024, 1, 8), compensation.PayFrequency);
+    foreach (var balance in leaveBalances)
+        employee.AddLeaveBalance(balance);
 
     //Console.WriteLine("Adding emergency contact...");
     employee.AddEmergencyContact("John", "Doe", Relationship.Spouse, "5195550199");
 
     Console.WriteLine();
     Console.WriteLine("=== Employee created ===");
-    Console.WriteLine($"Employee no.:  {employee.EmpNo}");
+    Console.WriteLine($"Employee no.:  {employee.EmployeeNumber}");
     Console.WriteLine($"Id:            {employee.Id}");
     Console.WriteLine($"Full name:     {employee.FullName}");
     Console.WriteLine($"Date of birth: {employee.DateOfBirth}");
@@ -109,19 +114,19 @@ try
     var weekStart = new DateOnly(2026, 11, 16); // a Monday
     var timeEntries = new List<TimeEntry>
     {
-        new(employee.EmpNo, weekStart,             10, Status.Approved, null, null),
-        new(employee.EmpNo, weekStart.AddDays(1),  10, Status.Approved, null, null),
-        new(employee.EmpNo, weekStart.AddDays(2),  10, Status.Approved, null, null),
-        new(employee.EmpNo, weekStart.AddDays(3),  10, Status.Approved, null, null),
-        new(employee.EmpNo, weekStart.AddDays(4),   6, Status.Pending,  null, null),
+        new(employee.EmployeeNumber, weekStart,             10, TimeEntryStatus.Approved,  null, null),
+        new(employee.EmployeeNumber, weekStart.AddDays(1),  10, TimeEntryStatus.Approved,  null, null),
+        new(employee.EmployeeNumber, weekStart.AddDays(2),  10, TimeEntryStatus.Approved,  null, null),
+        new(employee.EmployeeNumber, weekStart.AddDays(3),  10, TimeEntryStatus.Approved,  null, null),
+        new(employee.EmployeeNumber, weekStart.AddDays(4),   6, TimeEntryStatus.Submitted, null, null),
     };
     Console.WriteLine("=== Leave Balances===");
     foreach(var balance in employee.EmployeeLeaveBalances)
         Console.WriteLine($"  {balance.Describe()}");
     // ---- Sample leave request (throws if Vacation has no policy in appsettings.json) ----
-    var vacation = leaveFactory.Request(employee.EmpNo, new DateTime(2026, 12, 21), new DateTime(2026, 12, 24), LeaveType.Vacation, "Holidays");
+    var vacation = leaveFactory.Request(employee.EmployeeNumber, new DateRange(new DateOnly(2026, 12, 21), new DateOnly(2026, 12, 24)), LeaveType.Vacation, false, false, "Holidays");
     Console.WriteLine();
-    Console.WriteLine($"Leave request: {vacation.Type} {vacation.StartDate:d} - {vacation.EndDate:d}, status: {vacation.LeaveStatus}");
+    Console.WriteLine($"Leave request: {vacation.Type} {vacation.Dates.Start:d} - {vacation.Dates.End:d}, status: {vacation.LeaveStatus}");
 
     /*var californiaRule = new DailyAndWeeklyOvertimePolicy(dailyThreshold: 8, weeklyThreshold: 40);
 
@@ -131,8 +136,8 @@ try
     {
         employee.EmployeeCompensation,
         compensationFactory.Hourly(25m, "CAD", weekStart, standardHoursPerWeek: 37.5m),
-        compensationFactory.Contract(60m, "USD", weekStart, contractEnd: weekStart.AddMonths(6), expectedHoursPerWeek: 40),
-        compensationFactory.Contract(60m, "USD", weekStart, contractEnd: weekStart.AddMonths(6), expectedHoursPerWeek: 40, overtimePolicy: californiaRule),
+        compensationFactory.Contract(420m, "USD", weekStart, contractEnd: weekStart.AddMonths(6), expectedHoursPerWeek: 40),
+        compensationFactory.Contract(500m, "USD", weekStart, contractEnd: weekStart.AddMonths(6), expectedHoursPerWeek: 40, overtimePolicy: californiaRule),
     };
 
     Console.WriteLine();

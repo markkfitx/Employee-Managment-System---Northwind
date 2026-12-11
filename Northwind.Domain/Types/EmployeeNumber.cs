@@ -9,20 +9,18 @@
 // knows which numbers are already taken.
 public sealed record EmployeeNumber
 {
-    public const string Prefix = "E";
+    public const string Prefix = "NW-";
     public const int Digits = 6;
     public const int MaxValue = 999_999;
 
-    public int Value { get; }
+    public string Value { get; }
 
     public EmployeeNumber(int value)
     {
         if (value is < 1 or > MaxValue)
             throw new ArgumentOutOfRangeException(nameof(value), value, $"Employee number must be between 1 and {MaxValue}.");
-        Value = value;
+        Value = $"{Prefix}{value.ToString($"D{Digits}")}";
     }
-
-    // Accepts "E000123", "e123" or "123".
     public static EmployeeNumber Parse(string text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -37,5 +35,5 @@ public sealed record EmployeeNumber
         return new EmployeeNumber(value);
     }
 
-    public override string ToString() => $"{Prefix}{Value.ToString($"D{Digits}")}";
+    public override string ToString() => Value;
 }

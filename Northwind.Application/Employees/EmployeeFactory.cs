@@ -31,7 +31,7 @@ public sealed class EmployeeFactory
         string departmentCode,
         string jobCode,
         Compensation compensation,
-        List<LeaveBalance> leaveBalances,
+        EmployeeNumber? managerNumber,
         string? preferredName = null,
         EmailAddress? personalEmail = null,
         PhoneNumber? phoneNumber = null)
@@ -53,7 +53,7 @@ public sealed class EmployeeFactory
             departmentCode: department.Code,   // the catalog's spelling, e.g. "eng" becomes "ENG"
             jobCode: job.Code,
             employeeCompensation: compensation,
-            employeeLeaveBalances: leaveBalances,
+            managerNumber: managerNumber,
             preferredName: preferredName,
             personalEmail: personalEmail,
             phoneNumber: phoneNumber);

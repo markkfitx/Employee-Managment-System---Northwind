@@ -10,7 +10,7 @@ public sealed record Money{
     public string Currency {get; private set;}
 
     public Money(decimal amount, string currency){
-        Amount = amount;
+        Amount = Math.Round(amount, 2, MidpointRounding.ToEven);
         Currency = ValidateCurrency(currency);
     }
 
@@ -21,10 +21,17 @@ public sealed record Money{
         var code = currency.Trim().ToUpperInvariant();
         if(!Iso4217Format.IsMatch(code))
             throw new ArgumentException($"'{currency}' is not a 3-letter ISO currency code such as USD or CAD.", nameof(currency));
-
+        if(code != "USD" && code != "CAD")
+            throw new ArgumentException($"'{currency}' is not a supported currency. Only USD and CAD are supported.", nameof(currency));
         return code;
     }
 
     // "80,000.00 USD"
     public override string ToString() => $"{Amount:N2} {Currency}";
+
+    public static Money operator +(Money a, Money b){
+        if(a.Currency != b.Currency)
+            throw new InvalidOperationException($"Cannot add {a.Currency} to {b.Currency}.");
+        return new Money(a.Amount + b.Amount, a.Currency);
+    }
 }

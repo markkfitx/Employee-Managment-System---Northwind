@@ -1,10 +1,22 @@
 namespace Northwind.Application.Catalogs;
 
+// One salary band inside a job code's "SalaryBands" list in appsettings.json:
+//   { "Currency": "USD", "Min": 50000, "Max": 100000 }
+public sealed class SalaryBandSetting
+{
+    public string Currency { get; set; } = "";
+    public decimal Min { get; set; }
+    public decimal Max { get; set; }
+}
+
 // One entry in "JobCodes" in appsettings.json.
 public sealed class JobCodeSetting
 {
     public string Code { get; set; } = "";
+    public List<SalaryBandSetting> SalaryBands { get; set; } = new List<SalaryBandSetting>();
     public int HeadCount { get; set; } = 0;
+    public int JobLevel { get; set; } = 0;
+    public bool IsManagerial { get; set; } = false;
     public string? Description { get; set; }
     public List<string> AllowedDepartments { get; set; } = new List<string>();
 }
@@ -32,7 +44,12 @@ public sealed class JobCodeCatalog
                     nameof(setting.AllowedDepartments));
 
             // JobCode's constructor checks the code format, description and that the list isn't empty.
-            var jobCode = new JobCode(setting.Code, setting.Description!, setting.AllowedDepartments, setting.HeadCount);
+            // Money checks each currency is USD or CAD; SalaryBand checks Min > 0 and Max >= Min;
+            // JobCode checks there's at least one band and no currency appears twice.
+            var salaryBands = setting.SalaryBands.Select(b => new SalaryBand(
+                new Money(b.Min, b.Currency),
+                new Money(b.Max, b.Currency)));
+            var jobCode = new JobCode(setting.Code, setting.Description!, setting.AllowedDepartments, salaryBands, setting.HeadCount, setting.JobLevel, setting.IsManagerial);
             if (!_byCode.TryAdd(jobCode.Code, jobCode))
                 throw new ArgumentException($"Duplicate job code '{jobCode.Code}' found in settings.", nameof(setting.Code));
         }

@@ -13,7 +13,7 @@ public class SalariedCompensation : Compensation{
     public override string Kind => "Salaried";
 
     // Salaried pay doesn't depend on hours worked, so the time entries are ignored.
-    public override Money CalculateGrossPay(IReadOnlyList<TimeEntry> timeEntries) =>
+    public override Money CalculateGrossPay(IReadOnlyList<TimeEntry> timeEntries, PayPeriod period) =>
         new Money(RoundToCents(AnnualSalary.Amount / (int)PayFrequency), AnnualSalary.Currency);
 
     public override Money AnnualEquivalent() => AnnualSalary;
