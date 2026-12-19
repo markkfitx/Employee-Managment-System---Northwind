@@ -129,6 +129,8 @@ try
     var vacation = leaveFactory.Request(employee.EmployeeNumber, new DateRange(new DateOnly(2026, 12, 21), new DateOnly(2026, 12, 24)), LeaveType.Vacation, false, false, "Holidays");
     Console.WriteLine();
     Console.WriteLine($"Leave request: {vacation.Type} {vacation.Dates.Start:d} - {vacation.Dates.End:d}, status: {vacation.LeaveStatus}");
+    vacation.Submit();
+    Console.WriteLine($"Status: {vacation.LeaveStatus}");
 
     /*var californiaRule = new DailyAndWeeklyOvertimePolicy(dailyThreshold: 8, weeklyThreshold: 40);
 

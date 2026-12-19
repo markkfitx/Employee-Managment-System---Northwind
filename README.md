@@ -43,10 +43,12 @@ Emergency:     Sarah Doe (Spouse), phone: +16025550199
   Personal 2026: 16 hours available (Accrued: 16, Carried over: 0, Used: 0, Pending: 0)
 
 Leave request: Vacation 12/21/2026 - 12/24/2026, status: Draft
+Status: Submitted
 ```
 
 The sample adds two emergency contacts and removes one by name, so only Sarah
-is listed.
+is listed. It then creates a leave request, which starts as `Draft`, and
+submits it.
 
 The leave balances depend on the hire date, today's date and whether
 `CreateLeaveBalances` is called with front-loading on or off (see
